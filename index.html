@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>스카이 벨로시티</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  /* 본 프로그램 style.css 의 게임 창 부분만 간단히 흉내 낸 것 */
+  body { margin: 0; background: #14121b; color: #f4eefb; font-family: sans-serif; }
+  #openGamesBtn { margin: 12px; padding: 8px 14px; }
+  .gallery-modal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000a; }
+  .gm-window { width: 100vw; height: 100vh; display: flex; flex-direction: column; background: #1d1a26; border: 2px solid #3d3850; outline: none; }
+  .ps-menubar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: #2a2635; }
+  .ps-menubar button, .ps-menubar select { background: #3d3850; color: #f4eefb; border: 0; padding: 4px 8px; }
+  .ps-menubar button.on { background: #ff7eb6; color: #1d1a26; }
+  .gm-score { margin-left: 8px; color: #ffd479; } .mp-small { font-size: 12px; color: #9a93ad; }
+  .gm-body { flex: 1; position: relative; overflow: auto; }
+  .gm-play { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .gm-canvas { image-rendering: pixelated; }
+  .gm-list { padding: 12px; } .gm-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gm-card { display: flex; flex-direction: column; align-items: center; width: 150px; padding: 8px; background: #2a2635; color: #f4eefb; border: 1px solid #3d3850; }
+  .gm-card canvas { width: 48px; height: 48px; image-rendering: pixelated; } .gm-card span { font-size: 11px; color: #9a93ad; }
+  .gm-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #0008; font-size: 20px; }
+  .gm-over span { font-size: 13px; color: #9a93ad; } .gm-over.win b { color: #ffd479; }
+</style>
+</head>
+<body>
+<button id="openGamesBtn" style="display:none">게임 열기</button>
+<div id="nickBox" style="position:fixed;left:50%;transform:translateX(-50%);bottom:4px;z-index:50;background:#1d1a26cc;padding:4px 8px;border-radius:8px;font-size:13px">순위 닉네임 <input id="nick" maxlength="12" placeholder="적으면 기록을 올림" style="width:130px;background:#2a2635;color:#f4eefb;border:1px solid #3d3850;padding:3px 6px"></div>
+<script>
+// 온라인 순위 (경주 코스마다 상위 10명 · Firebase Cloud Firestore · 3D 레이서와 같은 프로젝트의 rk/sky<코스번호>/s)
+(function () {
+  const BASE = "https://firestore.googleapis.com/v1/projects/racer3d-41fe2/databases/(default)/documents/rk/sky";
+  const Q = { structuredQuery: { from: [{ collectionId: "s" }], orderBy: [{ field: { fieldPath: "t" }, direction: "ASCENDING" }], limit: 10 } };
+  const post = (url, body) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); };
+  const BAD = ["시발", "씨발", "병신", "fuck", "shit"];
+  const nickOf = () => { const n = String(document.getElementById("nick").value || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 12); return n && !BAD.some((w) => n.toLowerCase().includes(w)) ? n : ""; };
+  const load = (ci, cb) => { if (!navigator.onLine) return; post(BASE + ci + ":runQuery", Q).then((j) => { cb((Array.isArray(j) ? j : []).filter((x) => x.document).map((x) => { const f = x.document.fields || {}; return { name: String((f.n && f.n.stringValue) || "?").slice(0, 12), time: Number((f.t && f.t.integerValue) || 0) / 1000 }; }).filter((x) => x.time > 0)); }).catch(() => {}); };
+  window.SkyOnline = { load,
+    submit(ci, time, ship, cb) {   // 닉네임을 적어 둔 사람의 새 최고 기록만 올림
+      const n = nickOf(); if (!n || !(time >= 60 && time <= 3600) || !navigator.onLine) { load(ci, cb); return; }
+      let prev = 0; try { prev = Number(localStorage.getItem("sky.sent." + ci)) || 0; } catch (e) {}
+      if (prev && time >= prev) { load(ci, cb); return; }
+      post(BASE + ci + "/s", { fields: { n: { stringValue: n }, t: { integerValue: String(Math.round(time * 1000)) }, c: { stringValue: String(ship).slice(0, 12) } } })
+        .then(() => { try { localStorage.setItem("sky.sent." + ci, String(time)); } catch (e) {} load(ci, cb); }).catch(() => {});
+    } };
+  addEventListener("DOMContentLoaded", () => { const i = document.getElementById("nick"); try { i.value = localStorage.getItem("sky.nick") || ""; } catch (e) {} i.addEventListener("input", () => { try { localStorage.setItem("sky.nick", i.value); } catch (e) {} }); i.addEventListener("keydown", (e) => e.stopPropagation()); });
+})();
+</script>
+<script src="games/chip.js"></script>
+<script src="games/px.js"></script>
+<script src="games/hub.js"></script>
+<script src="games/skyflight.js"></script>
+<script>
+  GameHub.show("skyflight");
+</script>
+</body>
+</html>
