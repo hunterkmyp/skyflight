@@ -559,7 +559,7 @@ c+=step(.5,fract(atan(d.x-uSun.x,d.y-uSun.y)*5.))*pow(s,24.)*.05;gl_FragColor=ve
 
     GameHub.register({
         id: "skyflight", name: "스카이 벨로시티", group: "액션", desc: "행성 10곳 미션 · 경주 모드 · 터널 · 보스 3D 비행 슈팅",
-        help: "처음 화면에서 <b>모드</b>(미션 / 경주)를 고릅니다 (<b>B</b>: 처음 화면으로). <b>기체 3종</b> (<b>V</b>): 팔콘(균형) · 스트라이커(빠르지만 둔함) · 스왈로(느리지만 잘 돎) · <b>R</b> 배럴 롤 · <b>G</b> 나무 적게(느린 PC)<br>" +
+        help: "처음 화면에서 <b>모드</b>(미션 / 경주)를 고릅니다 (<b>B</b>: 처음 화면으로 · <b>H</b>: 화면 오른쪽 단축키 설명 켜기/끄기). <b>기체 3종</b> (<b>V</b>): 팔콘(균형) · 스트라이커(빠르지만 둔함) · 스왈로(느리지만 잘 돎) · <b>R</b> 배럴 롤 · <b>G</b> 나무 적게(느린 PC)<br>" +
             "<b>← →</b> 돌기 · <b>↓</b> 올라가기(기수 올리기) · <b>↑</b> 내려가기 · <b>Shift</b> 가속 · <b>Space</b> 쏘기 · <b>F</b> 날개 미사일(4발 · 재충전) · <b>1~5 / Z</b> 무기 · <b>C</b> 시점 (뒤에서 / 조종석 HUD / 위에서 2D) · <b>P</b> 멈춤<br>" +
             "<b>마우스</b>: 화면 가운데에서 떨어진 만큼 돌기·오르내리기 · 왼쪽 버튼 쏘기 · 오른쪽 버튼 미사일 (Shift+오른쪽: 배럴 롤)<br>" +
             "<b>모드</b> (위 막대): <b>미션</b> 행성 10곳 × 미션 3개 (노을 · 설원 · 밀림 · 사막 · 바다 · 단풍 · 늪 · 수정 · 밤 · 화산) / <b>경주</b> 행성마다 코스 1개 — 링을 차례로 지나 3바퀴, 활주로에서 이륙해 출발합니다. 링마다, 그리고 땅·물 가까이 낮게 날면 애프터버너가 찹니다. 다리 밑 통과 · 저공 구간이 있습니다. 부딪히면 속도만 줄어듭니다. 기록에 따라 금·은·동 메달, 동메달 이상이면 다음 코스가 열립니다. 최고 기록은 반투명 고스트로 함께 납니다.<br>" +
@@ -601,9 +601,9 @@ c+=step(.5,fract(atan(d.x-uSun.x,d.y-uSun.y)*5.))*pow(s,24.)*.05;gl_FragColor=ve
                 { name: "스트라이커 (속도형)", cruise: 165, boost: 315, yaw: 1.05, pitch: 1.05, rollK: 3, tint: [0.75, 1.0, 1.5], wing: 0.82 },
                 { name: "스왈로 (선회형)", cruise: 140, boost: 255, yaw: 1.7, pitch: 1.55, rollK: 5, tint: [0.85, 1.4, 1.0], wing: 1.22 },
             ];
-            const OPT_KEY = "game.skyflight.opts"; let ship = 0;
-            try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || "{}") || {}; ship = [0, 1, 2].includes(o.ship) ? o.ship : 0; TREE_K = o.trees === "low" ? 0.35 : 1; } catch { /* 무시 */ }
-            const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ ship, trees: TREE_K < 1 ? "low" : "high" })); } catch { /* 무시 */ } };
+            const OPT_KEY = "game.skyflight.opts"; let ship = 0, keyHelp = true;
+            try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || "{}") || {}; ship = [0, 1, 2].includes(o.ship) ? o.ship : 0; TREE_K = o.trees === "low" ? 0.35 : 1; keyHelp = o.keys !== false; } catch { /* 무시 */ }
+            const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ ship, trees: TREE_K < 1 ? "low" : "high", keys: keyHelp })); } catch { /* 무시 */ } };
             const ON = window.SkyOnline || null;   // 인터넷 판에서만 있는 온라인 순위 (본 프로그램에는 없음)
             let menu = false, menuSel = 0;   // 처음 화면: 모드 고르기 (0 미션 · 1 경주)
             let game = "mission", rc = 0, race = null, rush = 0, raceData = {};
@@ -1270,7 +1270,7 @@ c+=step(.5,fract(atan(d.x-uSun.x,d.y-uSun.y)*5.))*pow(s,24.)*.05;gl_FragColor=ve
                 if (race.lowNow > 0 && mode === "air") txt("저공 비행 — 연료 충전", VW / 2, cam === 1 ? 132 : 70, P.mint, 9, "center", true);
                 if (race.low && mode === "air" && race.ri >= race.low[0] && race.ri <= race.low[1]) txt("▼ 저공 구간", VW / 2, cam === 1 ? 120 : 58, P.cyan, 9, "center", true);
                 if (race.brs.includes(race.ri) && mode === "air") txt("다리 밑으로!", VW / 2, cam === 1 ? 108 : 82, P.orange, 9, "center", true);
-                if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = VW - 96, y0 = mode === "done" ? 190 : 60; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
+                if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = 8, y0 = cam === 1 ? 52 : 90; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
                 race.laps.forEach((x, i) => txt(`${i + 1}바퀴 ${fmtT(x)}`, VW - 8, (cam === 1 ? 40 : 16) + i * 10, P.ink, 8, "right"));
                 if (race.cd > 0) txt(String(Math.ceil(race.cd)), VW / 2, VH / 2 - 40, P.yellow, 34, "center", true);
                 if (mode === "done") {
@@ -1282,6 +1282,18 @@ c+=step(.5,fract(atan(d.x-uSun.x,d.y-uSun.y)*5.))*pow(s,24.)*.05;gl_FragColor=ve
                     if (race.opened) txt(`새 코스가 열렸습니다: "${COURSES[rc + 1].name}"`, VW / 2, 163, P.mint, 9, "center", true);
                     if (doneT > 1) txt(race.opened || (rc + 1 < COURSES.length && courseOpen(rc + 1)) ? "Enter: 다시 달리기 · N: 다음 코스" : "Enter: 다시 달리기", VW / 2, 146, Math.floor(t * 3) % 2 ? P.white : P.dim, 11, "center", true);
                 }
+            }
+            function keyPanel() {   // 화면 오른쪽 단축키 설명 (H 로 숨김)
+                if (cam === 1 && OX < 50) { if (keyHelp) txt("H: 단축키 설명 (다른 시점에서 보임)", VW - 8, 140, P.dim, 8, "right"); return; }
+                const x = VW - 100, y0 = cam === 1 ? 154 : 64;
+                if (!keyHelp) { txt("H: 단축키", VW - 6, y0, P.dim, 8, "right"); return; }
+                const L = mode === "tunnel" ? [["← → ↑ ↓", "피하기"], ["Shift", "가속"], ["Space", "쏘기"]]
+                    : [["← →", "돌기"], ["↓ / ↑", "오르기 / 내리기"], ["Shift", "가속(연료)"], ["R", "배럴 롤"]];
+                if (mode !== "tunnel") { if (game === "race") L.push(["Enter", "다시 달리기"], ["N", "다음 코스"]); else L.push(["Space", "쏘기"], ["F", "미사일"], ["1~5 · Z", "무기"], ["Enter", "완료 뒤 다음"]); }
+                L.push(["C", "시점"], ["V", "기체"], ["G", "나무 양"], ["P", "멈춤"], ["B", "처음 화면"], ["H", "이 설명 숨기기"]);
+                ctx.fillStyle = "#0b0a1499"; ctx.fillRect(x - 4, y0 - 3, 100, L.length * 10 + 17);
+                txt("단축키", x, y0, P.yellow, 8, "left", true);
+                L.forEach((q, i) => { txt(q[0], x, y0 + 12 + i * 10, P.cyan, 8); txt(q[1], x + 40, y0 + 12 + i * 10, P.ink, 8); });
             }
             function hud(VP, F) {
                 speedLines();
@@ -1337,6 +1349,7 @@ c+=step(.5,fract(atan(d.x-uSun.x,d.y-uSun.y)*5.))*pow(s,24.)*.05;gl_FragColor=ve
                     txt(`다음: ${THEMES[MISSIONS[mi + 1].p].name} · 미션 ${mi + 2} "${MISSIONS[mi + 1].name}"`, VW / 2, 106, P.cyan, 10, "center");
                     if (doneT > 1) txt("Enter: 다음 미션", VW / 2, 132, Math.floor(t * 3) % 2 ? P.white : P.dim, 11, "center", true);
                 }
+                if (mode !== "over") keyPanel();
                 if (paused) { ctx.fillStyle = "#00000088"; ctx.fillRect(0, 0, VW, VH); txt("멈춤 — P 로 계속", VW / 2, VH / 2 - 6, P.ink, 13, "center", true); }
             }
 
@@ -1376,7 +1389,7 @@ c+=step(.5,fract(atan(d.x-uSun.x,d.y-uSun.y)*5.))*pow(s,24.)*.05;gl_FragColor=ve
             const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
             const pick = (i) => { if (i === 0 || ammo[i] > 0) { wi = i; api.sfx("click"); } else { msg = `${WEAPONS[i].name} 탄약 없음`; msgT = 0.8; api.sfx("error"); } };
             const inst = {
-                buttons: [{ label: "처음 화면", key: "b", title: "B · 모드 고르기" }, { label: "시점 바꾸기", key: "c", title: "C" }, { label: "기체 바꾸기", key: "v", title: "V · 팔콘 / 스트라이커 / 스왈로" }, { label: "무기", key: "z", title: "Z · 1~5" }, { label: "나무 적게", key: "g", title: "G · 느린 PC 용", on: () => TREE_K < 1 }, { label: "멈춤", key: "p", title: "P", on: () => paused }],
+                buttons: [{ label: "처음 화면", key: "b", title: "B · 모드 고르기" }, { label: "시점 바꾸기", key: "c", title: "C" }, { label: "기체 바꾸기", key: "v", title: "V · 팔콘 / 스트라이커 / 스왈로" }, { label: "무기", key: "z", title: "Z · 1~5" }, { label: "나무 적게", key: "g", title: "G · 느린 PC 용", on: () => TREE_K < 1 }, { label: "단축키 설명", key: "h", title: "H · 화면 오른쪽 설명 켜기/끄기", on: () => keyHelp }, { label: "멈춤", key: "p", title: "P", on: () => paused }],
                 choice: { label: "미션/코스", items: [...MISSIONS.map((m, i) => `${i + 1}. ${THEMES[m.p].name.split(" ")[0]} · ${m.name}`), ...COURSES.map((co, i) => `경주 ${i + 1}. ${THEMES[co.p].name.split(" ")[0]} · ${co.name}`)], get: () => (game === "race" ? MISSIONS.length + rc : mi),
                     set: (i) => { menu = false; if (i >= MISSIONS.length) { const ci = i - MISSIONS.length; if (!courseOpen(ci)) { msg = `경주 ${ci + 1} 은 잠겨 있습니다 (앞 코스에서 동메달 이상을 따면 열림)`; msgT = 2.5; api.sfx("error"); return; } paused = false; loadRace(ci); return; } if (!canPlay(i)) { msg = `미션 ${i + 1} 은 아직 잠겨 있습니다 (앞 미션을 끝내면 열림)`; msgT = 2; api.sfx("error"); return; } paused = false; loadMission(i, true); } },
                 choice2: { label: "모드", items: ["미션", "경주"], get: () => (game === "race" ? 1 : 0), set: (i) => { menu = false; paused = false; if (i === 1) loadRace(rc); else loadMission(Math.min(mi, unlock), true); } },
@@ -1390,6 +1403,7 @@ c+=step(.5,fract(atan(d.x-uSun.x,d.y-uSun.y)*5.))*pow(s,24.)*.05;gl_FragColor=ve
                         else if (k === "g") { TREE_K = TREE_K < 1 ? 1 : 0.35; saveOpts(); loadMission(mi, true); menu = true; }
                         return;
                     }
+                    if (k === "h") { keyHelp = !keyHelp; saveOpts(); api.sfx("click"); return; }
                     if (k === "b") { menu = true; menuSel = game === "race" ? 1 : 0; keys = {}; api.sfx("click"); return; }
                     if (k === "c") { cam = (cam + 1) % 3; camPos = null; api.sfx("click"); return; }
                     if (k === "p") { if (mode === "air" || mode === "tunnel") paused = !paused; return; }
