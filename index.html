@@ -28,9 +28,9 @@
 <button id="openGamesBtn" style="display:none">게임 열기</button>
 <div id="nickBox" style="position:fixed;left:50%;transform:translateX(-50%);bottom:4px;z-index:50;background:#1d1a26cc;padding:4px 8px;border-radius:8px;font-size:13px">순위 닉네임 <input id="nick" maxlength="12" placeholder="적으면 기록을 올림" style="width:130px;background:#2a2635;color:#f4eefb;border:1px solid #3d3850;padding:3px 6px"></div>
 <script>
-// 온라인 순위 (경주 코스마다 상위 10명 · Firebase Cloud Firestore · 3D 레이서와 같은 프로젝트의 rk/sky<코스번호>/s)
+// 온라인 순위 (경주 코스마다 상위 10명 · Firebase Cloud Firestore · Firebase 프로젝트 skyflight-a84da 의 rk/sky<코스번호>/s)
 (function () {
-  const BASE = "https://firestore.googleapis.com/v1/projects/racer3d-41fe2/databases/(default)/documents/rk/sky";
+  const BASE = "https://firestore.googleapis.com/v1/projects/skyflight-a84da/databases/(default)/documents/rk/sky";
   const Q = { structuredQuery: { from: [{ collectionId: "s" }], orderBy: [{ field: { fieldPath: "t" }, direction: "ASCENDING" }], limit: 10 } };
   const post = (url, body) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); };
   const BAD = ["시발", "씨발", "병신", "fuck", "shit"];
