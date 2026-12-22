@@ -144,6 +144,15 @@
         { p: 0, name: "해안 질주", lo: 26, low: [0.4, 0.55] }, { p: 1, name: "알프스 루프", lo: 30 }, { p: 2, name: "강줄기 협곡", lo: 24, low: [0.45, 0.6] }, { p: 3, name: "메사 슬라롬", lo: 28 }, { p: 4, name: "산호초 순환", lo: 18, low: [0.2, 0.5] },
         { p: 5, name: "단풍 협곡", lo: 26, low: [0.7, 0.82] }, { p: 6, name: "안개 수로", lo: 20, low: [0.5, 0.75] }, { p: 7, name: "수정 회랑", lo: 30 }, { p: 8, name: "네온 서킷", lo: 26 }, { p: 9, name: "용암 강", lo: 30, low: [0.4, 0.52] },
     ];
+    // 경쟁기 6대: v 평균 속도(금메달 기준 ≈ 200) · lane 길 가운데에서 벗어난 자리[옆, 위] · mesh 고화질 모양 · tint/wing 픽셀 화면용
+    const RIVALS = [
+        { name: "블레이즈", v: 207, lane: [0, 7], col: "#ff5a4a", tint: [1.35, 0.55, 0.45], wing: 0.85, mesh: { W: "#d8322c", G2: "#5a1a1c", PK: "#ffd23a", len: 1.15, fat: 0.92, w: [-5.6, 5, 7.6, 4.2, 7.9, 5.4], hstab: false, tail: "twin", arm: false } },
+        { name: "볼트", v: 198, lane: [-13, 2], col: "#ffd23a", tint: [1.4, 1.2, 0.35], wing: 1, mesh: { W: "#f2c21e", G2: "#3a3a40", PK: "#22242c", len: 0.95, w: [0.4, 5, 10.2, -3.2, 10.4, -1.2], canard: true, hstab: false, tail: "twin", arm: false } },
+        { name: "세이버", v: 187, lane: [13, 2], col: "#5aa8ff", tint: [0.45, 0.75, 1.5], wing: 0.95, mesh: { W: "#2f6fd0", G2: "#c8d4e4", PK: "#ffffff", len: 1, w: [-3, 3, 9.4, 4.6, 9.7, 6.4], canard: false, tail: "single", eng: 1 } },
+        { name: "나이트", v: 176, lane: [-7, -6], col: "#b48cff", tint: [0.5, 0.42, 0.65], wing: 1.15, mesh: { W: "#34323e", G2: "#201f28", PK: "#a46bff", len: 0.82, fat: 1.25, w: [-6.4, 5.4, 11, 3.6, 11.2, 5], canard: false, hstab: false, tail: "vee", arm: false } },
+        { name: "호크", v: 165, lane: [7, -6], col: "#7ee08a", tint: [0.55, 1.05, 0.55], wing: 1.1, mesh: { W: "#5c7a4a", G2: "#a8b094", PK: "#ff9a3a", len: 0.9, fat: 1.1, w: [-2.2, 2.6, 11.4, 0.4, 11.5, 2.4], canard: false, tail: "single", eng: 1 } },
+        { name: "코멧", v: 154, lane: [0, -2], col: "#6ff0ea", tint: [0.6, 1.3, 1.3], wing: 0.9, mesh: { W: "#e8f4f4", G2: "#7ab8bc", PK: "#12b8b0", len: 1.05, w: [-4.8, 5.2, 8.6, 5.4, 8.8, 7], canard: true, hstab: false, tail: "vee", eng: 1, arm: false } },
+    ];
     const LAPS = 3, RACE_KEY = "game.skyflight.race2";
     let CARVE = null;   // 경주 코스: 길을 따라 산을 깎아 협곡을 만든다 (미션 모드는 null)
     function makeCarve(pts) {   // pts: [[x, y, z] ...] 40 간격 — 가까운 점 찾기용 칸 나누기
@@ -456,8 +465,9 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
         return m.up(gl);
     }
     // 고화질 기체: 매끈한 몸통 · 공기 흡입구 · 유리 조종석 · 두께 있는 날개 · 노즐 (예전 기체와 크기 · 색이 같다)
-    function planeHQ(gl) {
-        const m = new SM(), W = hex("#eeebf4"), G2 = hex("#b9b3cc"), PK = hex("#ff5fa6"), DK = hex("#3a3846"), DK2 = hex("#22212b"), GLW = hex("#ff9a4a");
+    //   o: 경쟁기 모양 — 색(W 바탕 · G2 아래 · PK 줄무늬) · len 길이 · w 날개[안쪽 앞z · 안쪽 뒤z · 끝 앞x z · 끝 뒤x z] · canard · hstab · tail(twin/single/vee) · eng 엔진 수 · arm 미사일
+    function planeHQ(gl, o = {}) {
+        const m = new SM(), W = hex(o.W || "#eeebf4"), G2 = hex(o.G2 || "#b9b3cc"), PK = hex(o.PK || "#ff5fa6"), LN = o.len || 1, FT = o.fat || 1, WG = o.w || [-4.2, 4.4, 9.9, 2.9, 10.5, 5], one = o.eng === 1, DK = hex("#3a3846"), DK2 = hex("#22212b"), GLW = hex("#ff9a4a");
         const cat = (a, b, c, d, t) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
         const loft = (S0, n, sub, colF, f, sq = 1, arc = 6.2832, a0 = 0, ox = 0) => {
             const R = []; for (let i = 0; i < S0.length - 1; i++) for (let s = 0; s < sub; s++) R.push(S0[0].map((_, k) => cat(S0[Math.max(0, i - 1)][k], S0[i][k], S0[i + 1][k], S0[Math.min(S0.length - 1, i + 2)][k], s / sub))); R.push(S0[S0.length - 1]);
@@ -465,7 +475,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const nm = (i, k) => { const A = pt(Math.max(0, i - 1), k), B = pt(Math.min(R.length - 1, i + 1), k), C = pt(i, k - 0.5), D = pt(i, k + 0.5); return V.norm(V.cross(V.sub(D, C), V.sub(B, A))); };
             for (let i = 0; i < R.length - 1; i++) for (let k = 0; k < n; k++) { const A = pt(i, k), B = pt(i, k + 1), C = pt(i + 1, k + 1), D = pt(i + 1, k), c = colF(R[i][0], (a0 + (k + 0.5) / n * arc) / 6.2832, i); m.tri(A, B, C, nm(i, k), nm(i, k + 1), nm(i + 1, k + 1), c, c, c, f); m.tri(A, C, D, nm(i, k), nm(i + 1, k + 1), nm(i + 1, k), c, c, c, f); }
         };
-        loft([[-12.4, 0.03, 0.03, -0.22], [-11, 0.42, 0.34, -0.16], [-8.6, 0.88, 0.78, -0.04], [-5.5, 1.2, 1.1, 0.05], [-2, 1.42, 1.22, 0.08], [2, 1.5, 1.15, 0.06], [5, 1.42, 1, 0.02], [7.2, 1.2, 0.8, 0]], 24, 4, (z, u) => (z < -10.6 ? DK : u > 0.55 && u < 0.95 ? G2 : z > -6.2 && z < -5.2 ? PK : W), 8, 0.86);
+        loft([[-12.4, 0.03, 0.03, -0.22], [-11, 0.42, 0.34, -0.16], [-8.6, 0.88, 0.78, -0.04], [-5.5, 1.2, 1.1, 0.05], [-2, 1.42, 1.22, 0.08], [2, 1.5, 1.15, 0.06], [5, 1.42, 1, 0.02], [7.2, 1.2, 0.8, 0]].map((q) => [q[0] < -6 ? -6 + (q[0] + 6) * LN : q[0], q[1] * FT, q[2], q[3]]), 24, 4, (z, u) => (z < -6 - 4.6 * LN ? DK : u > 0.55 && u < 0.95 ? G2 : z > -6.2 && z < -5.2 ? PK : W), 8, 0.86);
         loft([[-8.4, 0.03, 0.03, 0.55], [-7.2, 0.5, 0.62, 0.62], [-5.4, 0.68, 0.98, 0.72], [-3.4, 0.58, 0.85, 0.78], [-1, 0.2, 0.42, 0.85], [0.4, 0.03, 0.2, 0.9]], 14, 3, () => hex("#2a4a66"), 6, 1, 3.1416, 0);
         loft([[-1.4, 0.18, 0.2, 1.05], [1, 0.45, 0.42, 0.98], [4, 0.5, 0.45, 0.8], [7, 0.3, 0.3, 0.55]], 10, 3, () => W, 8, 1, 3.1416, 0);   // 등줄기
         const slab = (P0, P1, P2, P3, th0, th1, c, c2 = G2, f = 8, mid = 0.35) => {   // 날개: 앞전 P0→P3 · 뒷전 P1→P2, 가운데가 볼록하다
@@ -473,18 +483,20 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             for (const e of [1, -1]) { const A = V.add(a, V.mul(up, e * th0)), B = V.add(b, V.mul(up, e * th1)), cc = e > 0 ? c : c2; const fl = (p, q, r2, s) => { let n = V.norm(V.cross(V.sub(q, p), V.sub(r2, p))); if (V.dot(n, up) * e < 0) n = V.mul(n, -1); m.tri(p, q, r2, n, n, n, cc, cc, cc, f); m.tri(p, r2, s, n, n, n, cc, cc, cc, f); }; fl(P0, P3, B, A); fl(A, B, P2, P1); }
         };
         for (const s of [-1, 1]) {
-            const L = (a, b, u) => V.lerp(a, b, u), r0 = [s * 1.25, 0.05, -4.2], r1 = [s * 1.25, 0.05, 4.4], t0 = [s * 9.9, -0.3, 2.9], t1 = [s * 10.5, -0.3, 5], at = (u, k) => L(L(r0, t0, u), L(r1, t1, u), k);
+            const L = (a, b, u) => V.lerp(a, b, u), r0 = [s * 1.25, 0.05, WG[0]], r1 = [s * 1.25, 0.05, WG[1]], t0 = [s * WG[2], o.dih || -0.3, WG[3]], t1 = [s * WG[4], o.dih || -0.3, WG[5]], at = (u, k) => L(L(r0, t0, u), L(r1, t1, u), k);
             slab(at(0, 0), at(0, 0.8), at(0.84, 0.8), at(0.84, 0), 0.24, 0.1, W); slab(at(0.84, 0), at(0.84, 0.8), at(1, 0.8), at(1, 0), 0.1, 0.05, PK, PK);
             slab(at(0.02, 0.81), at(0.02, 1), at(0.5, 1), at(0.5, 0.81), 0.08, 0.06, G2, G2, 8, 0.2); slab(at(0.52, 0.81), at(0.52, 1), at(0.97, 1), at(0.97, 0.81), 0.06, 0.03, W, G2, 8, 0.2);
-            slab([s * 0.95, 0.15, -7.6], [s * 1.1, 0.12, -5.6], [s * 3.7, 0.1, -5], [s * 3.5, 0.1, -5.7], 0.08, 0.03, W);   // 앞날개
+            if (o.canard !== false) slab([s * 0.95, 0.15, -7.6], [s * 1.1, 0.12, -5.6], [s * 3.7, 0.1, -5], [s * 3.5, 0.1, -5.7], 0.08, 0.03, W);   // 앞날개
             slab([s * 1.15, 0.08, -6.4], [s * 1.25, 0.05, -4.1], [s * 1.9, 0.02, -2.9], [s * 1.75, 0.02, -3.2], 0.06, 0.03, G2);
-            slab([s * 1.1, 0, 4.4], [s * 1.1, 0, 7.4], [s * 5, -0.1, 8.4], [s * 4.8, -0.1, 7.2], 0.1, 0.04, W);   // 수평 꼬리
-            slab([s * 1, 0.7, 2.9], [s * 1.05, 0.7, 7], [s * 1.95, 4.3, 8], [s * 1.8, 4.3, 6.2], 0.12, 0.05, W, W); slab([s * 1.8, 4.3, 6.2], [s * 1.95, 4.3, 8], [s * 2.1, 5.2, 8.25], [s * 1.98, 5.2, 7.1], 0.05, 0.03, PK, PK);
+            if (o.hstab !== false) slab([s * 1.1, 0, 4.4], [s * 1.1, 0, 7.4], [s * 5, -0.1, 8.4], [s * 4.8, -0.1, 7.2], 0.1, 0.04, W);   // 수평 꼬리
+            if (o.tail === "single") { if (s > 0) { const q = 0.01; slab([q, 1, 1.6], [q, 0.8, 7.2], [q, 5.4, 8.6], [q, 5.4, 6.4], 0.13, 0.05, W, W); slab([q, 5.4, 6.4], [q, 5.4, 8.6], [q, 6.3, 8.9], [q, 6.3, 7.5], 0.05, 0.03, PK, PK); } }
+            else if (o.tail === "vee") { slab([s * 0.9, 0.6, 3.2], [s * 0.95, 0.6, 7.2], [s * 4, 3.5, 8.6], [s * 3.8, 3.5, 7], 0.12, 0.05, W, W); slab([s * 3.8, 3.5, 7], [s * 4, 3.5, 8.6], [s * 4.6, 4.1, 8.8], [s * 4.5, 4.1, 7.8], 0.05, 0.03, PK, PK); }
+            else { slab([s * 1, 0.7, 2.9], [s * 1.05, 0.7, 7], [s * 1.95, 4.3, 8], [s * 1.8, 4.3, 6.2], 0.12, 0.05, W, W); slab([s * 1.8, 4.3, 6.2], [s * 1.95, 4.3, 8], [s * 2.1, 5.2, 8.25], [s * 1.98, 5.2, 7.1], 0.05, 0.03, PK, PK); }
             loft([[-3.6, 0.5, 0.62, -0.3], [-2.4, 0.58, 0.7, -0.3], [1, 0.62, 0.68, -0.25], [5, 0.64, 0.62, -0.12], [7.4, 0.58, 0.58, -0.05]], 12, 2, (z) => (z < -3 ? DK : W), 8, 0.7, 6.2832, 0, s * 1.18);
             for (let k = 0; k < 10; k++) { const a = k / 10 * 6.2832, b = (k + 1) / 10 * 6.2832; m.tri([s * 1.18, -0.3, -3.3], [s * 1.18 + Math.cos(a) * 0.48, -0.3 + Math.sin(a) * 0.6, -3.62], [s * 1.18 + Math.cos(b) * 0.48, -0.3 + Math.sin(b) * 0.6, -3.62], [0, 0, -1], [0, 0, -1], [0, 0, -1], DK2, DK2, DK2, 0); }   // 흡입구 안쪽
-            loft([[7, 0.6, 0.6, -0.05], [8, 0.58, 0.58, -0.05], [8.9, 0.46, 0.46, -0.05]], 16, 1, (z, u, i) => (i % 2 ? DK2 : DK), 8, 1, 6.2832, 0, s * 0.68);
-            for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832, b = (k + 1) / 16 * 6.2832; m.tri([s * 0.68, -0.05, 8.35], [s * 0.68 + Math.cos(a) * 0.44, -0.05 + Math.sin(a) * 0.44, 8.8], [s * 0.68 + Math.cos(b) * 0.44, -0.05 + Math.sin(b) * 0.44, 8.8], [0, 0, 1], [0, 0, 1], [0, 0, 1], GLW, hex("#a8401a"), hex("#a8401a"), 3); }
-            for (const x of [4.6, 7]) { loft([[-1.6, 0.02, 0.02, -0.72], [-1, 0.16, 0.16, -0.72], [2.2, 0.17, 0.17, -0.72], [3.2, 0.12, 0.12, -0.72]], 8, 1, (z) => (z < -1.2 ? PK : W), 8, 1, 6.2832, 0, s * x); slab([s * x, -0.6, 0.2], [s * x, -0.6, 2], [s * (x + 0.02), -0.12, 2.3], [s * (x + 0.02), -0.12, 0.6], 0.05, 0.05, G2); for (const q of [0, 1.5708]) { const d = [Math.cos(q + 0.78) * 0.42, Math.sin(q + 0.78) * 0.42]; m.quad([s * x - d[0], -0.72 - d[1], 3.1], [s * x + d[0], -0.72 + d[1], 3.1], [s * x + d[0] * 0.3, -0.72 + d[1] * 0.3, 2.4], [s * x - d[0] * 0.3, -0.72 - d[1] * 0.3, 2.4], G2, 0); } }
+            const NX = one ? 0 : s * 0.68, NR = one ? 1.5 : 1; if (!one || s > 0) loft([[7, 0.6 * NR, 0.6 * NR, -0.05], [8, 0.58 * NR, 0.58 * NR, -0.05], [8.9, 0.46 * NR, 0.46 * NR, -0.05]], 16, 1, (z, u, i) => (i % 2 ? DK2 : DK), 8, 1, 6.2832, 0, NX);
+            if (!one || s > 0) for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832, b = (k + 1) / 16 * 6.2832; m.tri([NX, -0.05, 8.35], [NX + Math.cos(a) * 0.44 * NR, -0.05 + Math.sin(a) * 0.44 * NR, 8.8], [NX + Math.cos(b) * 0.44 * NR, -0.05 + Math.sin(b) * 0.44 * NR, 8.8], [0, 0, 1], [0, 0, 1], [0, 0, 1], GLW, hex("#a8401a"), hex("#a8401a"), 3); }
+            if (o.arm !== false) for (const x of [4.6, 7]) { loft([[-1.6, 0.02, 0.02, -0.72], [-1, 0.16, 0.16, -0.72], [2.2, 0.17, 0.17, -0.72], [3.2, 0.12, 0.12, -0.72]], 8, 1, (z) => (z < -1.2 ? PK : W), 8, 1, 6.2832, 0, s * x); slab([s * x, -0.6, 0.2], [s * x, -0.6, 2], [s * (x + 0.02), -0.12, 2.3], [s * (x + 0.02), -0.12, 0.6], 0.05, 0.05, G2); for (const q of [0, 1.5708]) { const d = [Math.cos(q + 0.78) * 0.42, Math.sin(q + 0.78) * 0.42]; m.quad([s * x - d[0], -0.72 - d[1], 3.1], [s * x + d[0], -0.72 + d[1], 3.1], [s * x + d[0] * 0.3, -0.72 + d[1] * 0.3, 2.4], [s * x - d[0] * 0.3, -0.72 - d[1] * 0.3, 2.4], G2, 0); } }
         }
         return m.up(gl);
     }
@@ -899,7 +911,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
         help: "처음 화면에서 <b>모드</b>(미션 / 경주)를 고릅니다 (<b>B</b>: 처음 화면으로 · <b>H</b>: 화면 오른쪽 단축키 설명 켜기/끄기). <b>기체 3종</b> (<b>V</b>): 팔콘(균형) · 스트라이커(빠르지만 둔함) · 스왈로(느리지만 잘 돎) · <b>R</b> 배럴 롤 · <b>G</b> 나무 적게(느린 PC) · <b>T</b> 그래픽(고화질 / 픽셀)<br>" +
             "<b>← →</b> 돌기 · <b>↓</b> 올라가기(기수 올리기) · <b>↑</b> 내려가기 · <b>Shift</b> 가속 · <b>Space</b> 쏘기 · <b>F</b> 날개 미사일(4발 · 재충전) · <b>1~5 / Z</b> 무기 · <b>C</b> 시점 (뒤에서 / 조종석 HUD / 위에서 2D) · <b>P</b> 멈춤<br>" +
             "<b>마우스</b>: 화면 가운데에서 떨어진 만큼 돌기·오르내리기 · 왼쪽 버튼 쏘기 · 오른쪽 버튼 미사일 (Shift+오른쪽: 배럴 롤)<br>" +
-            "<b>모드</b> (위 막대): <b>미션</b> 행성 10곳 × 미션 3개 (노을 · 설원 · 밀림 · 사막 · 바다 · 단풍 · 늪 · 수정 · 밤 · 화산) / <b>경주</b> 행성마다 코스 1개 — 링을 차례로 지나 3바퀴, 활주로에서 이륙해 출발합니다. 링마다, 그리고 땅·물 가까이 낮게 날면 애프터버너가 찹니다. 다리 밑 통과 · 저공 구간이 있습니다. 부딪히면 속도만 줄어듭니다. 기록에 따라 금·은·동 메달, 동메달 이상이면 다음 코스가 열립니다. 최고 기록은 반투명 고스트로 함께 납니다.<br>" +
+            "<b>모드</b> (위 막대): <b>미션</b> 행성 10곳 × 미션 3개 (노을 · 설원 · 밀림 · 사막 · 바다 · 단풍 · 늪 · 수정 · 밤 · 화산) / <b>경주</b> 행성마다 코스 1개 — 링을 차례로 지나 3바퀴, 경쟁기 6대와 겨룹니다(바로 뒤에 붙으면 연료가 참 · 부딪히면 느려짐). 활주로에서 이륙해 출발합니다. 링마다, 그리고 땅·물 가까이 낮게 날면 애프터버너가 찹니다. 다리 밑 통과 · 저공 구간이 있습니다. 부딪히면 속도만 줄어듭니다. 기록에 따라 금·은·동 메달, 동메달 이상이면 다음 코스가 열립니다. 최고 기록은 반투명 고스트로 함께 납니다.<br>" +
             "미션: 위쪽 <b>목표</b>를 차례로 끝내고 초록 피라미드 <b>탈출 지점</b>으로 (Enter: 다음 미션). 시간 제한 없음.<br>" +
             "<b>터널 문</b>으로 들어가면 땅속 관을 앞으로만 날며 장애물을 피합니다. 부순 적에서 아이템(실드 · 연료 · 탄약). 실드 0 → 점수 -200, 그 자리에서 바로 다시 출격 (목숨 없음). 위에서(2D)는 고도 자동 · ↑ ↓ 가 빠르게/느리게.",
         credits: "그림 · 소리 · 지형 · 기체 모두 코드로 만들었습니다 (외부 그림 · 소리 · 라이브러리 없음). 고전 게임의 미션 비행 방식과 링 경주 방식을 참고해 새로 만들었습니다. 제작: hunterkmyp · Claude",
@@ -922,7 +934,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 M.turret = turretMesh(gl); M.barrel = barrelMesh(gl); M.bar = barMesh(gl); M.half = halfMesh(gl); M.mine = mineMesh(gl); M.boss = bossMesh(gl); M.ringW = ringMesh(gl, "#ffffff");
             } catch (err) { return fail("3D 준비 실패: " + String(err.message || err).slice(0, 40)); }
             let HR = null, rs = 1, cur = G, shPass = false; try { HR = makeHQ(gl); } catch (err) { console.warn("고화질 준비 실패", err); HR = null; }
-            M.planeP = M.plane; if (HR) M.planeH = planeHQ(gl); M.drone.gloss = 0.5; M.boss.gloss = 0.5; M.turret.gloss = 0.3; M.barrel.gloss = 0.4;
+            M.planeP = M.plane; if (HR) M.planeH = planeHQ(gl); const rivalMesh = (i) => (HQ ? M["rv" + i] || (M["rv" + i] = planeHQ(gl, RIVALS[i].mesh)) : M.planeP); M.drone.gloss = 0.5; M.boss.gloss = 0.5; M.turret.gloss = 0.3; M.barrel.gloss = 0.4;
             function setGfx(on) {   // 고화질 / 픽셀 화면 바꾸기 (세계는 부른 쪽에서 다시 만든다)
                 HQ = !!(on && HR); M.plane = HQ ? M.planeH : M.planeP; cur = G; ctx.imageSmoothingEnabled = HQ;
                 const k = HQ ? 1024 / VH * rs : Math.sqrt(3); gc.width = Math.round(VW * k); gc.height = Math.round(VH * k); if (HQ) HR.size(gc.width, gc.height);
@@ -1066,10 +1078,10 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 }
                 // 꾸밈: 활주로 + 밑으로 지나가는 다리 2개
                 const deco = new MB(), stone = hex(TH.bld[0]), stone2 = V.mul(stone, 0.8), asph = hex("#3a3a44");
-                obox(deco, rw.x, rw.z, dS, 13, 150, rw.y + 0.05, rw.y + 0.35, asph);
+                obox(deco, rw.x, rw.z, dS, 26, 150, rw.y + 0.05, rw.y + 0.35, asph);
                 for (let k = -6; k <= 6; k++) obox(deco, rw.x + dS[0] * k * 22, rw.z + dS[2] * k * 22, dS, 0.6, 5, rw.y + 0.36, rw.y + 0.42, [0.95, 0.95, 0.95]);
-                for (const e of [-1, 1]) { for (let k = -4; k <= 4; k++) if (k) obox(deco, rw.x + dS[0] * e * 142 + dS[2] * k * 2.6, rw.z + dS[2] * e * 142 - dS[0] * k * 2.6, dS, 0.9, 6, rw.y + 0.36, rw.y + 0.42, [0.95, 0.95, 0.95]); }
-                for (let k = -7; k <= 7; k++) for (const e of [-1, 1]) obox(deco, rw.x + dS[0] * k * 20 + dS[2] * e * 14.5, rw.z + dS[2] * k * 20 - dS[0] * e * 14.5, dS, 0.5, 0.5, rw.y + 0.3, rw.y + 1.1, k % 2 ? [1, 0.85, 0.4] : [0.5, 0.9, 1], 3);
+                for (const e of [-1, 1]) { for (let k = -4; k <= 4; k++) if (k) obox(deco, rw.x + dS[0] * e * 142 + dS[2] * k * 5.4, rw.z + dS[2] * e * 142 - dS[0] * k * 5.4, dS, 1.6, 6, rw.y + 0.36, rw.y + 0.42, [0.95, 0.95, 0.95]); }
+                for (let k = -7; k <= 7; k++) for (const e of [-1, 1]) obox(deco, rw.x + dS[0] * k * 20 + dS[2] * e * 27.5, rw.z + dS[2] * k * 20 - dS[0] * e * 27.5, dS, 0.5, 0.5, rw.y + 0.3, rw.y + 1.1, k % 2 ? [1, 0.85, 0.4] : [0.5, 0.9, 1], 3);
                 const brs = [];
                 for (const fr of [0.3, 0.63]) {
                     let bi = Math.round(rings.length * fr); const R = rings[bi]; if (!R || bi === 0) continue;
@@ -1090,12 +1102,48 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (ON) try { ON.load(ci, (rows) => { if (race && race.ci === ci) race.rank = rows; }); } catch { /* 무시 */ }
                 mode = "air"; boss = null; enemies = []; bullets = []; parts = []; trail = [[], []]; items = []; turrets = []; doneT = 0; gi = 0;
                 const sp = [rw.x - dS[0] * 120, rw.y + 3.4, rw.z - dS[2] * 120];
-                pl = { p: sp, yaw: Math.atan2(dS[0], -dS[2]), pitch: 0, roll: 0, speed: 0, vy: 0, side: 0, landed: false }; race.prevP = pl.p.slice();
+                pl = { p: sp, yaw: Math.atan2(dS[0], -dS[2]), pitch: 0, roll: 0, speed: 0, vy: 0, side: 0, landed: false }; race.prevP = pl.p.slice(); setupRivals(rw, dS);
                 camPos = null; roll360 = null; rails = [0, 0, 0, 0]; fxRings = []; score = 0; kills = 0; ammo = WEAPONS.map((w) => w.ammo0); wi = 0;
                 shield = 100; inv = 0; hurtT = 0; flashT = 0.6; boost = 1; outT = 0; spawnT = 99; shotT = 0;
                 msg = `${TH.name} · 경주 "${co.name}" · ${LAPS}바퀴`; msgT = 3;
                 api.clearOver(); api.music(TUNE); api.score(0);
             }
+            // ---------------- 경쟁기: 링을 부드럽게 이은 길을 따라 난다
+            function setupRivals(rw, dS) {
+                const R = race.rings, n = R.length, P2 = [], C2 = [0], cr = (a, b, c, d, u) => [0, 1, 2].map((j) => 0.5 * (2 * b[j] + (-a[j] + c[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (-a[j] + 3 * b[j] - 3 * c[j] + d[j]) * u * u * u));
+                for (let i = 0; i < n; i++) for (let k = 0; k < 14; k++) P2.push(cr(R[(i + n - 1) % n].p, R[i].p, R[(i + 1) % n].p, R[(i + 2) % n].p, k / 14));
+                for (let i = 1; i <= P2.length; i++) C2.push(C2[i - 1] + V.len(V.sub(P2[i % P2.length], P2[i - 1])));
+                race.loop = { P: P2, C: C2, L: C2[P2.length], at: R.map((_, i) => C2[i * 14]) }; const rt = [-dS[2], 0, dS[0]];
+                race.rivals = RIVALS.map((q, i) => { const row = 2 - Math.floor(i / 2), sd = i % 2 ? 1 : -1, g = [rw.x + dS[0] * (-80 + row * 40) + rt[0] * sd * 13, rw.y + 3.4, rw.z + dS[2] * (-80 + row * 40) + rt[2] * sd * 13]; return { q, i, g, lead: V.len(V.sub(R[0].p, g)) * 1.02, d: 0, speed: 0, p: g.slice(), f: dS.slice(), roll: 0, fin: 0, hit: 0, ph: i * 1.7, on: false }; });
+                race.dS = dS; race.place = 7;
+            }
+            function loopAt(d) { const O = race.loop; d = ((d % O.L) + O.L) % O.L; let lo = 0, hi = O.P.length; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (O.C[m] <= d) lo = m; else hi = m; } return V.lerp(O.P[lo], O.P[(lo + 1) % O.P.length], (d - O.C[lo]) / ((O.C[lo + 1] - O.C[lo]) || 1)); }
+            function rivalPos(r, d) {
+                const lane = (c, f, k) => { const b = basis(V.norm([f[0], 0, f[2]])); return V.add(c, V.add(V.mul(b.r, r.q.lane[0] * k), [0, r.q.lane[1] * k, 0])); };
+                const x = d - r.lead; if (x >= 0) { const c = loopAt(x); return lane(c, V.sub(loopAt(x + 12), loopAt(x - 12)), 1); }
+                const u = Math.max(0, d / r.lead), u2 = u * u, u3 = u2 * u, a = r.g, b = lane(race.rings[0].p, V.sub(loopAt(12), loopAt(-12)), 1), T1 = V.mul(race.dS, r.lead * 0.9), T2 = V.mul(V.norm(V.sub(loopAt(12), loopAt(-12))), r.lead * 0.9);
+                const q = [0, 1, 2].map((j) => (2 * u3 - 3 * u2 + 1) * a[j] + (u3 - 2 * u2 + u) * T1[j] + (-2 * u3 + 3 * u2) * b[j] + (u3 - u2) * T2[j]); q[1] = a[1] + (b[1] - a[1]) * sstep(0.3, 1, u); return q;
+            }
+            const myProg = () => { const n = race.rings.length, O = race.loop, d = V.len(V.sub(race.rings[race.ri].p, pl.p)); if (!race.passed) return -d; const k = (race.passed - 1) % n, lap = Math.floor((race.passed - 1) / n), seg = (k + 1 < n ? O.at[k + 1] : O.L) - O.at[k]; return lap * O.L + O.at[k] + Math.max(0, Math.min(seg, seg - d)); };
+            function rivalStep(dt) {
+                const me = mode === "done" ? race.meEnd : myProg(), O = race.loop; let ahead = 0;
+                for (const r of race.rivals) {
+                    const pg = r.d - r.lead, a = V.norm(V.sub(loopAt(pg + 60), loopAt(pg))), b = V.norm(V.sub(loopAt(pg + 200), loopAt(pg + 140))), turn = pg > 0 ? 1 - V.dot(a, b) : 0;
+                    const rub = Math.max(-0.09, Math.min(0.09, (me - pg) / 9000)), want = r.q.v * (0.955 + rc * 0.008) * (1 + rub) * (1 + 0.05 * Math.sin(t * 0.31 + r.ph * 2)) * (1 - Math.min(0.16, turn * 0.6)) * (r.hit > 0 ? 0.75 : 1);
+                    r.on = want > r.speed + 3 || Math.sin(t * 0.31 + r.ph * 2) > 0.6; r.speed += (want - r.speed) * Math.min(1, dt * (pg < 0 ? 0.8 : 1.4)); r.hit -= dt; r.d += r.speed * dt;
+                    const p = rivalPos(r, r.d), q = rivalPos(r, r.d + 14); let lf = 0; if (pg > 0) for (const k of [0, 30, 60, 90]) { const w = rivalPos(r, r.d + k), bb = inBld(w, 6); if (bb && !bb.bridge) lf = Math.max(lf, bb.h + 9 - w[1]); } r.lift = (r.lift || 0) + (lf - (r.lift || 0)) * Math.min(1, dt * 4); p[1] = Math.max(p[1] + r.lift, ground(p[0], p[2]) + (pg < 0 ? 3.4 : 9)); q[1] = Math.max(q[1] + r.lift, ground(q[0], q[2]) + (pg < 0 ? 3.4 : 9));
+                    const f = V.norm(V.sub(q, p)), tr = f[0] * r.f[2] - f[2] * r.f[0]; r.roll += (Math.max(-1.1, Math.min(1.1, -tr / Math.max(dt, 0.004) * 1.5)) - r.roll) * Math.min(1, dt * 3); r.f = f; r.p = p;
+                    if (!r.fin && pg >= O.L * LAPS) { r.fin = t - race.t0; }
+                    if (mode !== "air") continue;
+                    if (r.fin || pg > me) ahead++;
+                    const df = V.sub(pl.p, r.p), ds = V.len(df);
+                    if (ds < 9 && r.hit <= 0 && race.toT <= 0) { r.hit = 1.2; pl.speed *= 0.85; pl.p = V.add(pl.p, V.mul(V.norm(ds > 0.1 ? df : [0, 1, 0]), 4)); hurtT = 0.2; msg = `${r.q.name} 와(과) 부딪힘`; msgT = 1; api.sfx("hit"); }
+                    const bk = -V.dot(df, r.f), sd = Math.sqrt(Math.max(0, ds * ds - bk * bk)); if (bk > 14 && bk < 130 && sd < 11 && race.toT <= 0) { boost = Math.min(1, boost + dt * 0.16); race.slip = 0.25; }   // 바로 뒤에 붙으면 연료가 찬다
+                }
+                if (race.slip > 0) race.slip -= dt;
+                if (mode === "air") { const pv = race.place; race.place = ahead + 1; if (race.place < pv && race.passed > 0 && t - race.t0 > 4) { race.up = 1.2; api.sfx("coin"); } } if (race.up > 0) race.up -= dt;
+            }
+            const standings = () => { const L = race.rivals.map((r) => ({ name: r.q.name, col: r.q.col, fin: r.fin, pg: r.d - r.lead })); L.push({ name: "나", col: "#ffffff", me: true, fin: mode === "done" ? race.fin : 0, pg: mode === "done" ? race.meEnd : myProg() }); return L.sort((a, b) => (a.fin && b.fin ? a.fin - b.fin : a.fin ? -1 : b.fin ? 1 : b.pg - a.pg)); };
             const fmtT = (x) => { if (!(x > 0)) return "--:--.--"; const m = Math.floor(x / 60), s2 = x - m * 60; return `${m}:${s2 < 10 ? "0" : ""}${s2.toFixed(2)}`; };
             function raceStep(dt) {   // 링 통과 · 바퀴 · 고스트 기록
                 const R = race.rings[race.ri], a = V.dot(V.sub(race.prevP, R.p), R.n), b = V.dot(V.sub(pl.p, R.p), R.n);
@@ -1113,11 +1161,11 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 race.recT -= dt; if (race.recT <= 0) { race.recT += 0.1; race.rec.push(Math.round(pl.p[0]), Math.round(pl.p[1] * 10) / 10, Math.round(pl.p[2]), Math.round(pl.yaw * 100), Math.round(pl.pitch * 100), Math.round(pl.roll * 100)); }
             }
             function raceFinish() {
-                const tot = t - race.t0; race.fin = tot; mode = "done"; doneT = 0; api.musicStop(); api.sfx("win");
+                const tot = t - race.t0; race.fin = tot; race.meEnd = race.loop.L * LAPS; race.place = 1 + race.rivals.filter((r) => r.fin).length; mode = "done"; doneT = 0; api.musicStop(); api.sfx("win");
                 const bl = Math.min(...race.laps), old = raceData[rc] || {};
                 race.nb = !old.best || tot < old.best; race.medal = medalOf(rc, tot);
                 const wasOpen = rc + 1 < COURSES.length && courseOpen(rc + 1);
-                const nd = { best: race.nb ? tot : old.best, lap: old.lap ? Math.min(old.lap, bl) : bl, g: race.nb ? race.rec : old.g };
+                const nd = { best: race.nb ? tot : old.best, lap: old.lap ? Math.min(old.lap, bl) : bl, g: race.nb ? race.rec : old.g, pos: old.pos ? Math.min(old.pos, race.place) : race.place };
                 raceData[rc] = nd; race.best = nd.best; race.bestLap = nd.lap;
                 race.opened = rc + 1 < COURSES.length && !wasOpen && courseOpen(rc + 1);
                 if (ON) try { ON.submit(rc, tot, SHIPS[ship].name, (rows) => { if (race && race.ci === rc) race.rank = rows; }); } catch { /* 무시 */ }
@@ -1260,6 +1308,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (race.cd <= 0) { race.t0 = t; race.lapT0 = t; race.toT = 2.2; msg = "출발! — 이륙"; msgT = 1.4; }
                     rush *= 0.9; return frameOf();
                 }
+                if (game === "race" && race.cd <= 0) rivalStep(dt);
                 let F;
                 if (mode === "tunnel") {
                     pl.speed += ((B ? (craft ? 125 : 155) : (craft ? 75 : 95)) - pl.speed)   /* 터널 속도 (예전 150/260 → 95/155) */ * Math.min(1, dt * 2); tn.s += pl.speed * dt;
@@ -1436,7 +1485,9 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const rotIn = (a, r, u) => ({ r: V.add(V.mul(r, Math.cos(a)), V.mul(u, Math.sin(a))), u: V.add(V.mul(r, -Math.sin(a)), V.mul(u, Math.cos(a))) });
 
             // 움직이는 것 · 건물 (고화질에서는 그림자용으로도 두 번 더 불린다)
+            const rivalBasis = (r) => { const b = basis(r.f), c = Math.cos(r.roll), s2 = Math.sin(r.roll); return { r: V.add(V.mul(b.r, c), V.mul(b.u, -s2)), u: V.add(V.mul(b.u, c), V.mul(b.r, s2)), f: r.f }; };
             function drawObjs(F, inT) {
+                if (game === "race" && race.rivals && !inT) for (const r of race.rivals) { const far = V.len(V.sub(r.p, pl.p)); if (far > 3500) continue; const b = rivalBasis(r); draw(rivalMesh(r.i), model(HQ ? b.r : V.mul(b.r, r.q.wing), b.u, b.f, r.p, cam === 2 ? 1.9 : 1), HQ ? [1, 1, 1] : r.q.tint); if (!HQ) draw(M.flame, model(b.r, b.u, b.f, V.add(r.p, V.mul(b.f, -7.9)), 1, r.on ? 4 : 1.8), [1, 1, 1], 1); }
                 if (inT) {
                     draw(TN.mesh, I4, HQ ? [2, 2, 2.1] : [1, 1, 1]);
                     for (const ob of TN.obs) {
@@ -1484,6 +1535,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function sprites(F, inT) {
                 const L = [], day = inT ? 0.5 : 0.85 * (1 - 0.75 * (TH.night || 0));
                 if (cam !== 1 && mode !== "done") for (const tr of trail) for (let k = 1; k < tr.length; k++) for (let i = 0; i < 4; i++) { const q = V.lerp(tr[k - 1], tr[k], i / 4), u = (k - 1 + i / 4) / tr.length; if (u < 0.45) continue; const a = 0.13 * (u - 0.45) * 1.8 * day * Math.min(1, 0.35 + rush); L.push([q[0], q[1], q[2], 0.34 + (1 - u) * 0.5, a, a, a, a * 0.7, 0]); }
+                if (game === "race" && race.rivals && !inT) for (const r of race.rivals) { const far = V.len(V.sub(r.p, pl.p)); if (far > 2200) continue; const b = rivalBasis(r), ps = cam === 2 ? 1.9 : 1, one = r.q.mesh.eng === 1, n = r.on ? 9 : 5; for (const s of one ? [0] : [-0.68, 0.68]) for (let k = 0; k < n; k++) { const u = k / n, q = V.add(V.add(r.p, V.mul(b.r, s * ps)), V.mul(b.f, (-8.7 - k * (r.on ? 0.95 : 0.5)) * ps)), e = (1 - u) * (r.on ? 4.5 : 2.4); L.push([q[0], q[1], q[2], (0.62 - u * 0.4) * ps * (one ? 1.5 : 1), e, e * (0.62 - u * 0.25), e * (0.9 - u * 0.75), 0, 0]); } if (r.speed > 120 && far < 900) for (const s of [-1, 1]) for (let k = 0; k < 14; k++) { const u = k / 14, q = V.add(V.add(r.p, V.mul(b.r, s * r.q.mesh.w[4])), V.mul(b.f, -r.q.mesh.w[5] - k * 2.4)), a = 0.05 * (1 - u) * day; L.push([q[0], q[1], q[2], 0.4 + u * 0.7, a, a, a, a * 0.7, 0]); } }
                 for (const q of parts) {
                     const u = Math.max(0, q.life / q.max), c = q.c, fire = c[0] > 0.85 && c[2] < 0.78 && c[1] < 0.97, sm = q.g === -4 || q.sm;
                     q.sd = q.sd || 0.1 + Math.random() * 6;
@@ -1620,7 +1672,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             const weaponTxt = () => `${wi + 1}.${WEAPONS[wi].name} ${ammo[wi] === Infinity ? "∞" : ammo[wi]}`;
             function radar(cx, cy, R) {
-                const RANGE = 2500, cs = Math.cos(pl.yaw), sn = Math.sin(pl.yaw);
+                const RANGE = game === "race" ? 900 : 2500, cs = Math.cos(pl.yaw), sn = Math.sin(pl.yaw);
                 const pt = (x, z, cl) => { const dx = x - pl.p[0], dz = z - pl.p[2]; const k = R / RANGE; let px = (dx * cs + dz * sn) * k, py = (dz * cs - dx * sn) * k; const l = Math.hypot(px, py); if (l > R - 2) { if (!cl) return null; px *= (R - 2) / l; py *= (R - 2) / l; } return [cx + px, cy + py]; };
                 ctx.fillStyle = "#0d1a1fcc"; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fill(); ctx.strokeStyle = "#4f8a7a"; ctx.lineWidth = 1; ctx.stroke();
                 ctx.beginPath(); ctx.arc(cx, cy, R / 2, 0, 6.283); ctx.stroke();
@@ -1628,6 +1680,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 for (const b of PADS) if (b.kind === "base" && b.alive) dot(pt(b.x, b.z, !b.extra), P.orange, 3);
                 for (const it of items) dot(pt(it.p[0], it.p[2], false), P.mint, 2);
                 for (const e of enemies) dot(pt(e.p[0], e.p[2], true), Math.floor(t * 5) % 2 ? P.red : "#ffb3c0", 3);
+                if (game === "race" && race.rivals) for (const r of race.rivals) dot(pt(r.p[0], r.p[2], false), r.q.col, 3);
                 if (boss) dot(pt(boss.p[0], boss.p[2], true), P.red, 5);
                 const g = goals[gi]; if (g && g.pos) dot(pt(g.pos[0], g.pos[2], true), Math.floor(t * 3) % 2 ? P.cyan : P.white, 4);
                 ctx.fillStyle = P.white; ctx.fillRect(cx - 1, cy - 2, 2, 4); ctx.fillRect(cx - 2, cy, 4, 1);
@@ -1643,25 +1696,33 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function raceHud(VP, onScr, edge) {
                 const top = cam === 1 ? 8 : 4, R = race.rings[race.ri];
                 if (mode === "air") { const q = proj(VP, R.p), dd = Math.round(V.len(V.sub(R.p, pl.p))); if (!onScr(q)) edge(q, P.yellow, dd + "m"); else txt(dd + "m", q.x, q.y + 26 * Math.min(1.5, 300 / Math.max(60, q.w)), P.yellow, 8, "center"); }
+                if (mode === "air" && race.rivals) {
+                    if (race.cd <= 0) for (const [d, r] of race.rivals.map((r) => [V.len(V.sub(r.p, pl.p)), r]).sort((a, b) => a[0] - b[0]).filter((q) => q[0] > 12 && q[0] < 900).slice(0, 3)) { const q = proj(VP, V.add(r.p, [0, 7, 0])); if (onScr(q)) txt(`${r.q.name} ${Math.round(d)}m`, q.x, q.y - 9, r.q.col, 7, "center"); }
+                    const up = race.up > 0;
+                    const SX = cam === 1 ? VW - 92 : 8, SY = cam === 1 ? 118 : 96; txt(`${race.place}위`, SX, SY, up ? P.mint : race.place <= 3 ? P.yellow : P.white, up ? 22 : 18, "left", true); txt(`/ ${race.rivals.length + 1}`, SX + 34, SY + 8, P.dim, 9);
+                    if (cam !== 1) standings().forEach((q, i) => txt(`${i + 1} ${q.name}`, 8, SY + 24 + i * 10, q.me ? P.yellow : q.col, 8, "left", q.me));
+                    if (race.slip > 0) txt("뒤에 붙음 — 연료 충전", VW / 2, cam === 1 ? 144 : 94, P.mint, 9, "center", true);
+                }
                 const lap = Math.min(LAPS, race.laps.length + 1), cur = race.cd > 0 ? 0 : (mode === "done" ? race.fin : t - race.t0);
                 txt(`${lap}/${LAPS}바퀴 · 링 ${race.ri === 0 && race.passed ? race.rings.length : race.ri}/${race.rings.length}`, VW / 2, top, P.cyan, 10, "center", true);
                 txt(fmtT(cur), VW / 2, top + 13, P.white, 13, "center", true);
                 txt(`최고 ${fmtT(race.best)} · 최고 바퀴 ${fmtT(race.bestLap)}`, VW / 2, top + 30, P.dim, 8, "center");
                 const mt = medalT(rc), bm = medalOf(rc, race.best);
                 if (cam !== 1) { txt(`금 ${fmtT(mt[0])}`, 8, 44, MEDALC[3], 8); txt(`은 ${fmtT(mt[1])}`, 8, 54, MEDALC[2], 8); txt(`동 ${fmtT(mt[2])}`, 8, 64, MEDALC[1], 8); txt(`내 메달: ${MEDAL[bm]}`, 8, 74, MEDALC[bm], 8); }
-                else txt(`금 ${fmtT(mt[0])} · 은 ${fmtT(mt[1])} · 동 ${fmtT(mt[2])} · 내 메달: ${MEDAL[bm]}`, VW / 2, 40, MEDALC[bm || 2], 8, "center");
+                else txt(`금 ${fmtT(mt[0])} · 은 ${fmtT(mt[1])} · 동 ${fmtT(mt[2])} · 내 메달: ${MEDAL[bm]}`, VW / 2, 50, MEDALC[bm || 2], 8, "center");
                 if (race.lowNow > 0 && mode === "air") txt("저공 비행 — 연료 충전", VW / 2, cam === 1 ? 132 : 70, P.mint, 9, "center", true);
                 if (race.low && mode === "air" && race.ri >= race.low[0] && race.ri <= race.low[1]) txt("▼ 저공 구간", VW / 2, cam === 1 ? 120 : 58, P.cyan, 9, "center", true);
                 if (race.brs.includes(race.ri) && mode === "air") txt("다리 밑으로!", VW / 2, cam === 1 ? 108 : 82, P.orange, 9, "center", true);
-                if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = 8, y0 = cam === 1 ? 52 : 90; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
+                if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = 8, y0 = cam === 1 ? 52 : mode === "done" ? 90 : 202; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
                 race.laps.forEach((x, i) => txt(`${i + 1}바퀴 ${fmtT(x)}`, VW - 8, (cam === 1 ? 40 : 16) + i * 10, P.ink, 8, "right"));
                 if (race.cd > 0) txt(String(Math.ceil(race.cd)), VW / 2, VH / 2 - 40, P.yellow, 34, "center", true);
                 if (mode === "done") {
                     ctx.fillStyle = "#000000aa"; ctx.fillRect(VW / 2 - 152, 60, 304, 120);
-                    txt(`"${COURSES[rc].name}" 완주!`, VW / 2, 70, P.yellow, 14, "center", true);
+                    txt(`"${COURSES[rc].name}" 완주! · ${race.place}위`, VW / 2, 70, P.yellow, 14, "center", true);
                     txt(`기록 ${fmtT(race.fin)}` + (race.nb ? " · 새 기록!" : ` · 최고 ${fmtT(race.best)}`), VW / 2, 94, race.nb ? P.mint : P.ink, 11, "center", true);
                     txt(race.laps.map((x, i) => `${i + 1}바퀴 ${fmtT(x)}`).join("   "), VW / 2, 114, P.ink, 9, "center");
                     txt(`메달: ${MEDAL[race.medal]}` + (race.medal < 3 ? ` · 다음 ${MEDAL[race.medal + 1]} ${fmtT(medalT(rc)[2 - race.medal])}` : "") + ` · 저공 ${race.lowT.toFixed(1)}초`, VW / 2, 130, MEDALC[race.medal], 10, "center", true);
+                    ctx.fillStyle = "#000000aa"; ctx.fillRect(VW / 2 - 152, 184, 304, 86); standings().forEach((q, i) => { txt(`${i + 1}위`, VW / 2 - 90, 188 + i * 11.4, i < 3 ? MEDALC[3 - i] : P.dim, 9); txt(q.name, VW / 2 - 56, 188 + i * 11.4, q.me ? P.yellow : q.col, 9, "left", q.me); txt(q.fin ? fmtT(q.fin) : "달리는 중", VW / 2 + 90, 188 + i * 11.4, P.ink, 9, "right"); });
                     if (race.opened) txt(`새 코스가 열렸습니다: "${COURSES[rc + 1].name}"`, VW / 2, 163, P.mint, 9, "center", true);
                     if (doneT > 1) txt(race.opened || (rc + 1 < COURSES.length && courseOpen(rc + 1)) ? "Enter: 다시 달리기 · N: 다음 코스" : "Enter: 다시 달리기", VW / 2, 146, Math.floor(t * 3) % 2 ? P.white : P.dim, 11, "center", true);
                 }
@@ -1753,7 +1814,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 ctx.fillStyle = HQ ? "#0b0a1480" : "#0b0a14cc"; ctx.fillRect(0, 0, VW, VH);
                 txt("스카이 벨로시티", VW / 2, 34, P.yellow, 26, "center", true); txt("모드를 고르세요", VW / 2, 70, P.ink, 11, "center");
                 const nm = Object.keys(raceData).filter((k) => medalOf(Number(k), raceData[k] && raceData[k].best) > 0).length;
-                const cards = [["미션", "행성 10곳 · 미션 30개", "기지 파괴 · 드론 · 터널 · 보스", `진행: ${unlock + 1} / ${MISSIONS.length} 번 미션`, P.pink], ["경주", "코스 10개 · 3바퀴 기록 경쟁", "활주로 이륙 · 링 · 다리 밑 · 저공", `메달: ${nm} / ${COURSES.length} 코스`, P.cyan]];
+                const cards = [["미션", "행성 10곳 · 미션 30개", "기지 파괴 · 드론 · 터널 · 보스", `진행: ${unlock + 1} / ${MISSIONS.length} 번 미션`, P.pink], ["경주", "코스 10개 · 3바퀴 · 경쟁기 6대", "활주로 이륙 · 링 · 다리 밑 · 저공", `메달: ${nm} / ${COURSES.length} 코스`, P.cyan]];
                 cards.forEach((cd, i) => { const w = 150, x = VW / 2 + (i ? 8 : -w - 8), y = 100, on = menuSel === i;
                     ctx.fillStyle = on ? "#2a2635" : "#1d1a26"; ctx.fillRect(x, y, w, 120); ctx.strokeStyle = on ? cd[4] : "#3d3850"; ctx.lineWidth = on ? 2 : 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 119);
                     txt(`${i + 1}. ${cd[0]}`, x + w / 2, y + 12, on ? cd[4] : P.ink, 18, "center", true); txt(cd[1], x + w / 2, y + 46, P.ink, 9, "center"); txt(cd[2], x + w / 2, y + 62, P.dim, 8, "center"); txt(cd[3], x + w / 2, y + 90, P.yellow, 9, "center"); });
@@ -1807,7 +1868,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (!e.repeat && e.type !== "keydown") setTimeout(() => { keys[k] = false; }, 150);   // 버튼처럼 한 번만 눌린 키(자동 검사 등)
                 },
                 keyup(e) { keys[norm(e.key)] = false; },
-                _dbg: () => ({ get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; const VP = render(F0); if (menu) menuDraw(); else hud(VP, F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, loadMission, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
+                _dbg: () => ({ get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; const VP = render(F0); if (menu) menuDraw(); else hud(VP, F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
                 stop() {
                     cancelAnimationFrame(raf); raf = 0; api.musicStop();
                     c.removeEventListener("mousemove", onMove); c.removeEventListener("mousedown", onDown); window.removeEventListener("mouseup", onUp); c.removeEventListener("contextmenu", onCtx);
