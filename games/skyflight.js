@@ -654,7 +654,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             tris = 0; const Q = s.W && s.W.hq, VP = mmul(persp(s.fov, s.asp, 1.4, 9500), lookAt(s.eye, s.look, s.up)), sunc = V.mul(lin(TH.sunc), s.inT ? 0 : TH.sunK || 2.7), hor = V.mul(lin(TH.hor), TH.skyK || 1), mid = V.mul(lin(TH.mid), TH.skyK || 1), top = V.mul(lin(TH.top), TH.skyK || 1), night = TH.night || 0;
             const skyA = s.inT ? [0.5, 0.48, 0.6] : V.add(V.mul(V.add(mid, top), 0.38), V.mul(lin(TH.amb), 0.75)), gnd = s.inT ? [0.34, 0.32, 0.42] : V.add(V.mul(lin(TH.amb), 0.45), V.mul(hor, 0.1)), fogD = TH.fogD || 3900;
             const cloud = V.add(V.mul(lin(hex(TH.cloud[0])), 0.55 * (TH.skyK || 1)), V.mul(sunc, 0.22)), cloudD = V.add(V.mul(lin(hex(TH.cloud[1])), 0.22), V.mul(mid, 0.35));
-            const fwd = V.norm(V.sub(s.look, s.eye)), S0 = lightMat(s.SUN, V.add(s.eye, V.mul(fwd, 90)), 150), S1 = lightMat(s.SUN, V.add(s.eye, V.mul(fwd, 650)), 1050), shOn = !s.inT && s.shadows;
+            const fwd = V.norm(V.sub(s.look, s.eye)), S0 = lightMat(s.SUN, V.add(s.eye, V.mul(fwd, s.cam2 ? 560 : 90)), s.cam2 ? 330 : 150), S1 = lightMat(s.SUN, V.add(s.eye, V.mul(fwd, 650)), 1050), shOn = !s.inT && s.shadows;
             const lodOf = (c) => { const d = Math.hypot(c.x - s.eye[0], c.z - s.eye[2]); return d < 760 ? 0 : d < 2000 ? 1 : 2; };
             const view = (M2, maxD) => { const pl = planesOf(M2), L = []; if (Q) Q.ch.forEach((c, i) => { if (Math.hypot(c.x - s.eye[0], c.z - s.eye[2]) < maxD && seen(pl, c, c.lo, c.hi + 45)) L.push(i); }); return L; };
             const terrain = (L, water) => { bind10(water ? Q.wb : Q.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, water ? Q.wi : Q.ib); for (const i of L) { const c = Q.ch[i], n = water ? c.wn : c.tn; if (n) { gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, (water ? c.w0 : c.t0) * 4); tris += n / 3; } } };
@@ -695,7 +695,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             gl.useProgram(PD.p); T.mip.forEach((m, k) => { gl.uniform1f(PD.U.uTh, k ? 0 : 0.95); blit(PD, k ? T.mip[k - 1] : T.col, m); });
             gl.useProgram(PU.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let k = T.mip.length - 1; k > 0; k--) blit(PU, T.mip[k], T.mip[k - 1]); gl.disable(gl.BLEND);
             gl.useProgram(PF.p); const U = PF.U, sw = V.add(s.eye, V.mul(s.SUN, 5000)), cx = VP[0] * sw[0] + VP[4] * sw[1] + VP[8] * sw[2] + VP[12], cy = VP[1] * sw[0] + VP[5] * sw[1] + VP[9] * sw[2] + VP[13], cw = VP[3] * sw[0] + VP[7] * sw[1] + VP[11] * sw[2] + VP[15], sx = cx / cw * 0.5 + 0.5, sy = cy / cw * 0.5 + 0.5, on = cw > 0 && !s.inT ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5)) - 0.5) * 2.5) : 0;
-            gl.uniform3f(U.uSunS, sx, sy, on); const sm = Math.max(...sunc, 0.01); gl.uniform3fv(U.uRay, V.mul(sunc, 0.13 / sm)); gl.uniform1f(U.uRush, s.rush); gl.uniform1f(U.uExp, s.inT ? 1.15 : TH.exp || 1); gl.uniform1f(U.uBloom, 0.075); gl.uniform1f(U.uT, s.t % 10); gl.uniform1f(U.uHurt, s.hurt); tex(1, T.mip[0].t, U.uB); blit(PF, T.col, null);
+            gl.uniform3f(U.uSunS, sx, sy, on); const sm = Math.max(...sunc, 0.01); gl.uniform3fv(U.uRay, V.mul(sunc, 0.13 / sm)); gl.uniform1f(U.uRush, s.rush); gl.uniform1f(U.uExp, s.inT ? 1.15 : (TH.exp || 1) * (s.cam2 ? 1.08 + 0.9 * night : 1)); gl.uniform1f(U.uBloom, 0.075); gl.uniform1f(U.uT, s.t % 10); gl.uniform1f(U.uHurt, s.hurt); tex(1, T.mip[0].t, U.uB); blit(PF, T.col, null);
             gl.activeTexture(gl.TEXTURE0); gl.enable(gl.DEPTH_TEST); return VP;
         }
         return { frame, size, get tris() { return tris; } };
@@ -970,7 +970,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
     GameHub.register({
         id: "skyflight", name: "스카이 벨로시티", group: "액션", desc: "행성 10곳 미션 · 경주 모드 · 터널 · 보스 3D 비행 슈팅",
         help: "처음 화면에서 <b>모드</b>(미션 / 경주)를 고릅니다 (<b>B</b>: 처음 화면으로 · <b>H</b>: 화면 오른쪽 단축키 설명 켜기/끄기). <b>기체 3종</b> (<b>V</b>): 팔콘(균형) · 스트라이커(빠르지만 둔함) · 스왈로(느리지만 잘 돎) · <b>R</b> 배럴 롤 · <b>G</b> 나무 적게(느린 PC) · <b>T</b> 그래픽(고화질 / 픽셀)<br>" +
-            "<b>← →</b> 돌기 · <b>↓</b> 올라가기(기수 올리기) · <b>↑</b> 내려가기 · <b>Shift</b> 가속 · <b>Space</b> 쏘기 · <b>F</b> 날개 미사일(4발 · 재충전) · <b>1~5 / Z</b> 무기 · <b>C</b> 시점 (뒤에서 / 조종석 HUD / 위에서 2D) · <b>P</b> 멈춤<br>" +
+            "<b>← →</b> 돌기 · <b>↓</b> 올라가기(기수 올리기) · <b>↑</b> 내려가기 · <b>Shift</b> 가속 · <b>Space</b> 쏘기 · <b>F</b> 날개 미사일(4발 · 재충전) · <b>1~5 / Z</b> 무기 · <b>C</b> 시점 (뒤에서 / 조종석 / 위에서 2D) · <b>X</b> 누르는 동안 뒤 보기 · <b>P</b> 멈춤<br>" +
             "<b>마우스</b>: 화면 가운데에서 떨어진 만큼 돌기·오르내리기 · 왼쪽 버튼 쏘기 · 오른쪽 버튼 미사일 (Shift+오른쪽: 배럴 롤)<br>" +
             "<b>모드</b> (위 막대): <b>미션</b> 행성 10곳 × 미션 3개 (노을 · 설원 · 밀림 · 사막 · 바다 · 단풍 · 늪 · 수정 · 밤 · 화산) / <b>경주</b> 행성마다 코스 1개 — 링을 차례로 지나 3바퀴, 경쟁기 6대와 겨룹니다(바로 뒤에 붙으면 연료가 참 · 부딪히면 느려짐). 활주로에서 이륙해 출발합니다. 링마다, 그리고 땅·물 가까이 낮게 날면 애프터버너가 찹니다. 다리 밑 통과 · 저공 구간이 있습니다. 부딪히면 속도만 줄어듭니다. 기록에 따라 금·은·동 메달, 동메달 이상이면 다음 코스가 열립니다. 최고 기록은 반투명 고스트로 함께 납니다.<br>" +
             "미션: 위쪽 <b>목표</b>를 차례로 끝내고 초록 피라미드 <b>탈출 지점</b>으로 (Enter: 다음 미션). 시간 제한 없음.<br>" +
@@ -1197,7 +1197,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (!r.fin && pg >= O.L * LAPS) { r.fin = t - race.t0; }
                     if (mode !== "air") continue;
                     if (r.fin || pg > me) ahead++;
-                    const df = V.sub(pl.p, r.p), ds = V.len(df);
+                    const df = V.sub(pl.p, r.p); if (flat()) df[1] = 0; const ds = V.len(df);
                     if (ds < 9 && r.hit <= 0 && race.toT <= 0) { r.hit = 1.2; pl.speed *= 0.85; pl.p = V.add(pl.p, V.mul(V.norm(ds > 0.1 ? df : [0, 1, 0]), 4)); hurtT = 0.2; msg = `${r.q.name} 와(과) 부딪힘`; msgT = 1; api.sfx("hit"); }
                     const bk = -V.dot(df, r.f), sd = Math.sqrt(Math.max(0, ds * ds - bk * bk)); if (bk > 14 && bk < 130 && sd < 11 && race.toT <= 0) { boost = Math.min(1, boost + dt * 0.16); race.slip = 0.25; }   // 바로 뒤에 붙으면 연료가 찬다
                 }
@@ -1208,7 +1208,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const fmtT = (x) => { if (!(x > 0)) return "--:--.--"; const m = Math.floor(x / 60), s2 = x - m * 60; return `${m}:${s2 < 10 ? "0" : ""}${s2.toFixed(2)}`; };
             function raceStep(dt) {   // 링 통과 · 바퀴 · 고스트 기록
                 const R = race.rings[race.ri], a = V.dot(V.sub(race.prevP, R.p), R.n), b = V.dot(V.sub(pl.p, R.p), R.n);
-                if ((a < 0 && b >= 0 && V.len(V.sub(pl.p, R.p)) < 34) || V.len(V.sub(pl.p, R.p)) < 22) {
+                if ((a < 0 && b >= 0 && dist3(pl.p, R.p) < 34) || dist3(pl.p, R.p) < 22) {
                     race.passed++; boost = Math.min(1, boost + 0.22); explode(R.p, ["#ffd479", "#fff2a8", "#7fe3f0"], 10, 40); api.sfx("coin");
                     if (race.ri === 0 && race.passed > 1) {
                         const lt = t - race.lapT0; race.laps.push(lt); race.lapT0 = t;
@@ -1291,8 +1291,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             // ---------------- 맞힐 수 있는 것들 (드론 · 포탑 · 보스 · 기뢰)
             function targets() {
                 const L = [];
-                for (const e of enemies) if (e.hp > 0) L.push({ o: e, p: e.p, r: 8, kind: "drone" });
-                for (const tu of turrets) if (tu.hp > 0) L.push({ o: tu, p: tu.c, r: 10, kind: "turret" });
+                for (const e of enemies) if (e.hp > 0) L.push({ o: e, p: e.p, r: flat() ? 15 : 8, kind: "drone" });
+                for (const tu of turrets) if (tu.hp > 0) L.push({ o: tu, p: tu.c, r: flat() ? 15 : 10, kind: "turret" });
                 if (boss && boss.hp > 0) L.push({ o: boss, p: boss.p, r: 26, kind: "boss" });
                 if (mode === "tunnel") for (const ob of TN.obs) if (ob.type === "mine" && ob.hp > 0 && ob.p) L.push({ o: ob, p: ob.p, r: 6, kind: "mine" });
                 return L;
@@ -1422,6 +1422,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (fl) {
                         let ty = 0; for (const k of [0, 60, 140]) ty = Math.max(ty, solidTop(pl.p[0] + F.f[0] * k, pl.p[2] + F.f[2] * k) + 45);
                         if (g0 && g0.pos && hd(g0.pos, pl.p) < 300) ty = Math.max(ty - 30, g0.pos[1]);
+                        if (game === "race") { const q = race.rings[race.ri].p, d2 = hd(q, pl.p); if (d2 < 420) ty = d2 < 160 ? Math.max(q[1], ground(pl.p[0], pl.p[2]) + 8) : Math.max(ty - 30, q[1]); }
                         pl.p[1] += (ty - pl.p[1]) * Math.min(1, dt * 2.5);
                     }
                     const gy = ground(pl.p[0], pl.p[2]);
@@ -1508,7 +1509,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (mode === "air" && !flat() && (b.p[1] < ground(b.p[0], b.p[2]) || inBld(b.p, 0))) { b.life = 0; b.ground = true; }
                     if (b.smoke && Math.random() < 0.85) parts.push({ p: b.p.slice(), v: [(Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4], life: 1.3, max: 1.3, c: hex("#d8d6e0"), s: 2.2, g: -4 });
                     if (b.mine) { for (const tg of TG) if (tg.o.hp > 0 && dist3(tg.p, b.p) < tg.r) { hit(tg, b.dmg); b.life = 0; break; } }
-                    else if (!roll360 && dist3(pl.p, b.p) < (b.seek ? 7 : 5)) { b.life = 0; damage(b.dmg, b.seek ? "추적 미사일에 맞았습니다!" : "총알에 맞았습니다!"); }
+                    else if (!roll360 && dist3(pl.p, b.p) < (b.seek ? 7 : 5)) { b.life = 0; hitDir = { a: Math.atan2(-b.v[0], b.v[2]), t }; damage(b.dmg, b.seek ? "추적 미사일에 맞았습니다!" : "총알에 맞았습니다!"); }
                     if (b.life <= 0 && b.splash) { explode(b.p, ["#ffb86b", "#fff2a8"], 10, 50); if (b.ground) impactFx(b.p); else if (mode === "air" && b.life <= 0 && b.rail && b.p[1] - ground(b.p[0], b.p[2]) < 30) impactFx([b.p[0], ground(b.p[0], b.p[2]), b.p[2]]); for (const tg of TG) if (tg.o.hp > 0 && V.len(V.sub(tg.p, b.p)) < b.splash) hit(tg, b.dmg * 0.6); }
                 }
                 bullets = bullets.filter((b) => b.life > 0);
@@ -1548,7 +1549,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             // 움직이는 것 · 건물 (고화질에서는 그림자용으로도 두 번 더 불린다)
             const rivalBasis = (r) => { const b = basis(r.f), c = Math.cos(r.roll), s2 = Math.sin(r.roll); return { r: V.add(V.mul(b.r, c), V.mul(b.u, -s2)), u: V.add(V.mul(b.u, c), V.mul(b.r, s2)), f: r.f }; };
             function drawObjs(F, inT) {
-                if (game === "race" && race.rivals && !inT) for (const r of race.rivals) { const far = V.len(V.sub(r.p, pl.p)); if (far > 3500) continue; const b = rivalBasis(r); draw(rivalMesh(r.i), model(HQ ? b.r : V.mul(b.r, r.q.wing), b.u, b.f, r.p, cam === 2 ? 1.9 : 1), HQ ? [1, 1, 1] : r.q.tint); if (!HQ) draw(M.flame, model(b.r, b.u, b.f, V.add(r.p, V.mul(b.f, -7.9)), 1, r.on ? 4 : 1.8), [1, 1, 1], 1); }
+                if (game === "race" && race.rivals && !inT) for (const r of race.rivals) { const far = V.len(V.sub(r.p, pl.p)); if (far > 3500) continue; const b = rivalBasis(r); draw(rivalMesh(r.i), model(HQ ? b.r : V.mul(b.r, r.q.wing), b.u, b.f, r.p, tk(TOPK)), HQ ? [1, 1, 1] : r.q.tint); if (!HQ) draw(M.flame, model(b.r, b.u, b.f, V.add(r.p, V.mul(b.f, -7.9)), 1, r.on ? 4 : 1.8), [1, 1, 1], 1); }
                 if (inT) {
                     draw(TN.mesh, I4, HQ ? [2, 2, 2.1] : [1, 1, 1]);
                     for (const ob of TN.obs) {
@@ -1570,9 +1571,9 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     }
                     if (g && g.type === "cp") { const b = basis(g.normal || V.norm([g.pos[0] - pl.p[0], 0, g.pos[2] - pl.p[2]])); draw(M.ring, model(b.r, b.u, b.f, g.pos, 1.1 + Math.sin(t * 6) * 0.05), [0.6, 1.2, 1.3], 1); }
                     for (const tu of turrets) { if (tu.hp <= 0) continue; draw(M.turret, model([1, 0, 0], [0, 1, 0], [0, 0, -1], tu.p, 1), tu.hp < 4 ? [1.2, 0.8, 0.8] : [1, 1, 1]); const cp = Math.cos(tu.pitch), f = [Math.sin(tu.yaw) * cp, Math.sin(tu.pitch), -Math.cos(tu.yaw) * cp], bs = basis(f); draw(M.barrel, model(bs.r, bs.u, bs.f, [tu.p[0], tu.p[1] + 7, tu.p[2]], 1)); }
-                    for (const e of enemies) { const b = basis(e.f); draw(M.drone, model(b.r, b.u, b.f, e.p, 1.6), TH.drone); }
-                    if (boss) { const b = basis(boss.f); draw(M.boss, model(b.r, b.u, b.f, boss.p, 1.8), hurtT > 0 ? [1, 1, 1] : TH.drone); }
-                    for (const it of items) { const b = spin(t * 3); draw(M.cube, model(b.r, b.u, b.f, V.add(it.p, [0, Math.sin(t * 3) * 2, 0]), 5), hex(ITEM[it.kind][0]), 1); }
+                    for (const e of enemies) { const b = basis(e.f); draw(M.drone, model(b.r, b.u, b.f, e.p, 1.6 * tk(2)), TH.drone); }
+                    if (boss) { const b = basis(boss.f); draw(M.boss, model(b.r, b.u, b.f, boss.p, 1.8 * tk(1.3)), hurtT > 0 ? [1, 1, 1] : TH.drone); }
+                    for (const it of items) { const b = spin(t * 3); draw(M.cube, model(b.r, b.u, b.f, V.add(it.p, [0, Math.sin(t * 3) * 2, 0]), 5 * tk(2)), hex(ITEM[it.kind][0]), 1); }
                 }
                 if (!inT && W.alp) {   // 설원 행성: 기차 · 차 · 곤돌라 · 스키어
                     const A2 = W.alp, Y = ALP.via.y, span = ALP.via.x1 - ALP.via.x0 + 400, red = hex("#d23c3c"), win = hex("#ffd98a");
@@ -1584,7 +1585,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 }
                 if (!HQ) return;
                 if (!shPass) for (const r of fxRings) { if (r.t < 0) continue; const k = r.t / r.max, sc = 0.15 + k * (r.max > 1 ? 1.4 : 0.8); draw(M.ringW, modelS([1, 0, 0], [0, 0, 1], [0, -1, 0], r.p, sc, sc, 0.12), V.mul(r.c, 0.75 * (1 - k)), 1); }
-                if (cam !== 1 && mode !== "over" && !(inv > 0 && Math.floor(t * 12) % 2)) draw(M.plane, model(V.mul(F.r, SHIPS[ship].wing), F.u, F.f, pl.p, cam === 2 && !inT ? 1.9 : 1), V.mul(SHIPS[ship].tint, 0.87));
+                if (cam !== 1 && mode !== "over" && !(inv > 0 && Math.floor(t * 12) % 2)) draw(M.plane, model(V.mul(F.r, SHIPS[ship].wing), F.u, F.f, pl.p, tk(TOPK)), V.mul(SHIPS[ship].tint, 0.87));
                 if (!shPass && game === "race" && race.ghost && !inT && mode === "air") {
                     const gh = ghostAt(race.cd > 0 ? 0 : t - race.t0);
                     if (gh) { const s0 = { pitch: pl.pitch, yaw: pl.yaw, roll: pl.roll }; pl.pitch = gh.pitch; pl.yaw = gh.yaw; pl.roll = gh.roll; const GF = frameOf(); Object.assign(pl, s0);
@@ -1596,16 +1597,16 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function sprites(F, inT) {
                 const L = [], day = inT ? 0.5 : 0.85 * (1 - 0.75 * (TH.night || 0));
                 if (cam !== 1 && mode !== "done") for (const tr of trail) for (let k = 1; k < tr.length; k++) for (let i = 0; i < 4; i++) { const q = V.lerp(tr[k - 1], tr[k], i / 4), u = (k - 1 + i / 4) / tr.length; if (u < 0.45) continue; const a = 0.13 * (u - 0.45) * 1.8 * day * Math.min(1, 0.35 + rush); L.push([q[0], q[1], q[2], 0.34 + (1 - u) * 0.5, a, a, a, a * 0.7, 0]); }
-                if (game === "race" && race.rivals && !inT) for (const r of race.rivals) { const far = V.len(V.sub(r.p, pl.p)); if (far > 2200) continue; const b = rivalBasis(r), ps = cam === 2 ? 1.9 : 1, one = r.q.mesh.eng === 1, n = r.on ? 9 : 5; for (const s of one ? [0] : [-0.68, 0.68]) for (let k = 0; k < n; k++) { const u = k / n, q = V.add(V.add(r.p, V.mul(b.r, s * ps)), V.mul(b.f, (-8.7 - k * (r.on ? 0.95 : 0.5)) * ps)), e = (1 - u) * (r.on ? 4.5 : 2.4); L.push([q[0], q[1], q[2], (0.62 - u * 0.4) * ps * (one ? 1.5 : 1), e, e * (0.62 - u * 0.25), e * (0.9 - u * 0.75), 0, 0]); } if (r.speed > 120 && far < 900) for (const s of [-1, 1]) for (let k = 0; k < 14; k++) { const u = k / 14, q = V.add(V.add(r.p, V.mul(b.r, s * r.q.mesh.w[4])), V.mul(b.f, -r.q.mesh.w[5] - k * 2.4)), a = 0.05 * (1 - u) * day; L.push([q[0], q[1], q[2], 0.4 + u * 0.7, a, a, a, a * 0.7, 0]); } }
+                if (game === "race" && race.rivals && !inT) for (const r of race.rivals) { const far = V.len(V.sub(r.p, pl.p)); if (far > 2200) continue; const b = rivalBasis(r), ps = tk(TOPK), one = r.q.mesh.eng === 1, n = r.on ? 9 : 5; for (const s of one ? [0] : [-0.68, 0.68]) for (let k = 0; k < n; k++) { const u = k / n, q = V.add(V.add(r.p, V.mul(b.r, s * ps)), V.mul(b.f, (-8.7 - k * (r.on ? 0.95 : 0.5)) * ps)), e = (1 - u) * (r.on ? 4.5 : 2.4); L.push([q[0], q[1], q[2], (0.62 - u * 0.4) * ps * (one ? 1.5 : 1), e, e * (0.62 - u * 0.25), e * (0.9 - u * 0.75), 0, 0]); } if (r.speed > 120 && far < 900) for (const s of [-1, 1]) for (let k = 0; k < 14; k++) { const u = k / 14, q = V.add(V.add(r.p, V.mul(b.r, s * r.q.mesh.w[4])), V.mul(b.f, -r.q.mesh.w[5] - k * 2.4)), a = 0.05 * (1 - u) * day; L.push([q[0], q[1], q[2], 0.4 + u * 0.7, a, a, a, a * 0.7, 0]); } }
                 for (const q of parts) {
                     const u = Math.max(0, q.life / q.max), c = q.c, fire = c[0] > 0.85 && c[2] < 0.78 && c[1] < 0.97, sm = q.g === -4 || q.sm;
                     q.sd = q.sd || 0.1 + Math.random() * 6;
                     if (fire) { const l = V.lerp([1.5, 0.22, 0.03], [3.4, 1.7, 0.5], u * u), k = Math.min(1, u * 1.6) * 0.62; L.push([q.p[0], q.p[1], q.p[2], q.s * (1.5 + (1 - u) * 2.2), l[0] * k, l[1] * k, l[2] * k, (0.85 - 0.35 * u) * k, q.sd]); }
                     else { const l = lin(c), a = (sm ? 0.5 : 0.42) * u, k = (q.sm ? 0.35 : 1) * day; L.push([q.p[0], q.p[1], q.p[2], q.s * (1.3 + (1 - u) * (sm ? 4 : 2.4)), l[0] * a * k, l[1] * a * k, l[2] * a * k, a, q.sd]); }
                 }
-                for (const b of bullets) { const l = hexL(b.col), v = V.norm(b.v), n = b.smoke || b.seek ? 3 : 7; for (let k = 0; k < n; k++) { const q = V.add(b.p, V.mul(v, -k * b.size * 0.75)), e = (1 - k / n) * 9; L.push([q[0], q[1], q[2], b.size * (1.25 - k / n * 0.7), l[0] * e + 0.6 * e * (k < 2), l[1] * e + 0.6 * e * (k < 2), l[2] * e + 0.6 * e * (k < 2), 0, 0]); } }
+                for (const b of bullets) { const l = hexL(b.col), v = V.norm(b.v), n = b.smoke || b.seek ? 3 : 7; for (let k = 0; k < n; k++) { const q = V.add(b.p, V.mul(v, -k * b.size * 0.75 * tk(2))), e = (1 - k / n) * 9; L.push([q[0], q[1], q[2], tk(2) * b.size * (1.25 - k / n * 0.7), l[0] * e + 0.6 * e * (k < 2), l[1] * e + 0.6 * e * (k < 2), l[2] * e + 0.6 * e * (k < 2), 0, 0]); } }
                 if (cam !== 1 && mode !== "over" && mode !== "done" && !(inv > 0 && Math.floor(t * 12) % 2)) {
-                    const ps = cam === 2 && !inT ? 1.9 : 1, on = keys.Shift && boost > 0.02, n = on ? 11 : 6, len = on ? 0.95 : 0.5;
+                    const ps = tk(TOPK), on = keys.Shift && boost > 0.02, n = on ? 11 : 6, len = on ? 0.95 : 0.5;
                     for (const s of [-0.68, 0.68]) for (let k = 0; k < n; k++) { const u = k / n, q = V.add(V.add(pl.p, V.mul(F.r, s * ps)), V.mul(F.f, (-8.7 - k * len * (0.9 + Math.random() * 0.2)) * ps)), e = (1 - u) * (on ? 5 : 2.6); L.push([q[0], q[1] - 0.05, q[2], (0.62 - u * 0.4) * ps * (on ? 1.15 : 1), e * (0.75 + u * 0.6), e * (0.6 - u * 0.25), e * (1.15 - u * 0.95), 0, 0]); }
                 }
                 return L;
@@ -1617,12 +1618,19 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (inT) {
                     if (cam === 1) { eye = V.add(pl.p, V.mul(F.u, 1.4)); look = V.add(eye, V.mul(F.f, 100)); up = F.u; }
                     else { const a = TN.at(tn.s - 24), b = TN.at(tn.s + 30); eye = V.add(a.p, V.add(V.mul(a.r, tn.ox * 0.6), V.mul(a.u, tn.oy * 0.6 + 6))); look = V.add(b.p, V.add(V.mul(b.r, tn.ox * 0.3), V.mul(b.u, tn.oy * 0.3))); up = a.u; }
-                } else if (cam === 0) { const want = V.add(V.add(pl.p, V.mul(F.f, -23)), V.mul(F.u0, 6.5)); camPos = camPos ? V.lerp(camPos, want, 0.18) : want; eye = camPos; look = V.add(pl.p, V.mul(F.f, 25)); up = V.norm(V.lerp(F.u0, F.u, 0.3)); }
+                } else if (cam === 0) { 
+                    if (lookBack) { eye = V.add(V.add(pl.p, V.mul(F.f, 30)), V.mul(F.u0, 9)); look = V.add(pl.p, V.add(V.mul(F.f, -60), V.mul(F.u0, 5))); up = F.u0; }
+                    else {   // 기체에서 떨어진 만큼(offset)만 부드럽게 따라간다 — 주사율 · 속도와 상관없이 거리가 같다
+                        const want = V.add(V.mul(F.f, -31 - rush * 7), V.mul(F.u0, 9.5)), k = 1 - Math.exp(-Math.max(0, Math.min(0.1, t - camT)) * 6.5); camPos = camPos ? V.lerp(camPos, want, k) : want; eye = V.add(pl.p, camPos); eye[1] = Math.max(eye[1], ground(eye[0], eye[2]) + 2.5);
+                        look = V.add(pl.p, V.add(V.mul(F.f, 62), V.add(V.mul(F.u0, 6), V.mul(F.r0, Math.sin(pl.roll) * 13)))); up = V.norm(V.lerp(F.u0, F.u, 0.3)); }
+                    camT = t; }
                 else if (cam === 1) { eye = V.add(V.add(pl.p, V.mul(F.u, 1.4)), V.mul(F.f, -1)); look = V.add(eye, V.mul(F.f, 100)); up = F.u; camPos = null; }
-                else { eye = V.add(pl.p, [-Math.sin(pl.yaw) * 45, 175, Math.cos(pl.yaw) * 45]); look = pl.p; up = [Math.sin(pl.yaw), 0, -Math.cos(pl.yaw)]; camPos = null; }
+                else {   // 위에서: 높이 떠서 앞쪽을 넓게 본다 · 빠를수록 더 앞을 본다 · 도는 것은 조금 늦게 따라간다
+                    const dY = topYaw === null ? 0 : Math.atan2(Math.sin(pl.yaw - topYaw), Math.cos(pl.yaw - topYaw)); topYaw = topYaw === null || Math.abs(dY) > 1.2 || t < camT ? pl.yaw : topYaw + dY * (1 - Math.exp(-Math.min(0.1, t - camT) * 5)); camT = t;
+                    const d = [Math.sin(topYaw), 0, -Math.cos(topYaw)], ah = 95 + Math.min(1, rush) * 35; eye = V.add(pl.p, V.add(V.mul(d, ah - 70), [0, 520 + rush * 50, 0])); look = V.add(pl.p, V.mul(d, ah)); up = d; camPos = null; }
                 if (hurtT > 0) eye = V.add(eye, [(Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0]);
                 if (keys.Shift && boost > 0.02 && (mode === "air" || mode === "tunnel") && cam !== 2) { const k = 0.35 * rush * rush; eye = V.add(eye, [(Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k]); }
-                const fov = cam === 2 ? 1.1 : 1.1 + Math.min(1.2, rush) * (inT ? 0.14 : 0.3);
+                const fov = cam === 2 && !inT ? 0.8 : 1.1 + Math.min(1.2, rush) * (inT ? 0.14 : 0.3);
                 const VIEW = lookAt(eye, look, up), VP = mmul(fov === 1.1 ? PROJ : persp(fov, VW / VH, 1, 5200), VIEW);
                 const fog = inT ? V.mul(hex(TH.tube[0]), 0.5) : TH.fog;
                 if (HQ) {
@@ -1646,16 +1654,16 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 drawObjs(F, inT);
                 for (const r of fxRings) { if (r.t < 0) continue; const k = r.t / r.max, sc = 0.15 + k * (r.max > 1 ? 1.4 : 0.8); draw(M.ringW, modelS([1, 0, 0], [0, 0, 1], [0, -1, 0], r.p, sc, sc, 0.25), V.mul(r.c, 1 - k * 0.6), 1); }
                 if (!inT && cam !== 1 && mode !== "over") {   // 기체 그림자 (땅 · 지붕 위) — 높이를 가늠하게
-                    const sy = solidTop(pl.p[0], pl.p[2]), ps = cam === 2 ? 1.9 : 1, rfS = [Math.cos(pl.yaw), 0, Math.sin(pl.yaw)], ffS = [Math.sin(pl.yaw), 0, -Math.cos(pl.yaw)];
+                    const sy = solidTop(pl.p[0], pl.p[2]), ps = tk(TOPK), rfS = [Math.cos(pl.yaw), 0, Math.sin(pl.yaw)], ffS = [Math.sin(pl.yaw), 0, -Math.cos(pl.yaw)];
                     if (pl.p[1] - sy < 420) { const sc = V.lerp(TH.fog, [0.12, 0.1, 0.2], 0.75); draw(M.plane, modelS(rfS, [0, 1, 0], ffS, [pl.p[0], sy + 0.5, pl.p[2]], ps, 0.02, ps), sc, 1); if (craft) draw(M.rotor, modelS(rfS, [0, 1, 0], ffS, [pl.p[0], sy + 0.6, pl.p[2]], ps, 0.02, ps), sc, 1); }
                 }
-                for (const b of bullets) box(b.p, b.size, hex(b.col));
+                for (const b of bullets) box(b.p, b.size * tk(2), hex(b.col));
                 for (const q of parts) box(q.p, q.s * Math.max(0.2, q.life / q.max), q.c);
                 const arr = [];
                 for (const tr of trail) for (let k = 1; k < tr.length; k++) for (const v of [tr[k - 1], tr[k]]) arr.push(v[0], v[1], v[2], 0, 1, 0, 1, 1, 1, 3);
                 if (arr.length && cam !== 1 && mode !== "done") { gl.bindBuffer(gl.ARRAY_BUFFER, trailBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW); draw({ b: trailBuf, n: arr.length / 10 }, I4, [0.95, 0.95, 1], 1, gl.LINES); }
                 if (cam !== 1 && mode !== "over" && !(inv > 0 && Math.floor(t * 12) % 2)) {
-                    const ps = cam === 2 && !inT ? 1.9 : 1;
+                    const ps = tk(TOPK);
                     if (craft === 0) {
                         draw(M.plane, model(V.mul(F.r, SHIPS[ship].wing), F.u, F.f, pl.p, ps), SHIPS[ship].tint);
                         const fl = 1.2 + (keys.Shift && boost > 0.02 ? 3.5 : 0.6) + Math.random() * 0.8;
@@ -1726,12 +1734,23 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             const GRN = "#8dffb0", scr = (cx, y, w, h, fn) => { ctx.save(); ctx.beginPath(); ctx.rect(cx - w / 2, y, w, h); ctx.clip(); fn(cx - w / 2, y, w, h); const g = ctx.createLinearGradient(cx - w / 2, y, cx + w / 2, y + h); g.addColorStop(0, "rgba(255,255,255,.13)"); g.addColorStop(0.32, "rgba(255,255,255,.03)"); g.addColorStop(0.33, "rgba(255,255,255,0)"); ctx.fillStyle = g; ctx.fillRect(cx - w / 2, y, w, h); ctx.restore(); };
             const T2 = (s, x, y, c, z = 6, al = "left", b) => { ctx.font = `${b ? "bold " : ""}${z}px ${FONT}`; ctx.textAlign = al; ctx.textBaseline = "top"; ctx.fillStyle = c; ctx.fillText(s, x, y); };
+            function mapBody(x, y, w, h, cx, cy, rad, round) {
+                    const RG = game === "race" ? 1100 : 2400, blink = Math.floor(t * 5) % 2, k = rad / RG, cs = Math.cos(pl.yaw), sn = Math.sin(pl.yaw), rel = (px, pz) => { const dx = px - pl.p[0], dz = pz - pl.p[2]; return [cx + (dx * cs + dz * sn) * k, cy + (dz * cs - dx * sn) * k]; };
+                    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-pl.yaw); ctx.scale(CELL * k, CELL * k); ctx.imageSmoothingEnabled = true; ctx.drawImage(mapOf(), -(pl.p[0] + HALF) / CELL, -(pl.p[2] + HALF) / CELL); ctx.restore();
+                    ctx.strokeStyle = "#ffffff44"; ctx.lineWidth = 0.5; for (const f of [0.5, 1]) { ctx.beginPath(); ctx.arc(cx, cy, RG * k * f * 0.95, 0, 6.283); ctx.stroke(); }
+                    const mk = (px, pz, c, r2, keep) => { let [a, b] = rel(px, pz); if (keep && round) { const l = Math.hypot(a - cx, b - cy), m = rad - 3; if (l > m) { a = cx + (a - cx) * m / l; b = cy + (b - cy) * m / l; } } else if (keep) { a = Math.max(x + 4, Math.min(x + w - 4, a)); b = Math.max(y + 4, Math.min(y + h - 4, b)); } ctx.fillStyle = "#000a"; ctx.beginPath(); ctx.arc(a, b, r2 + 0.7, 0, 6.283); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a, b, r2, 0, 6.283); ctx.fill(); };
+                    if (game === "race") { ctx.strokeStyle = "#7fe3f0"; ctx.lineWidth = 0.9; ctx.beginPath(); race.rings.forEach((q, i) => { const [a, b] = rel(q.p[0], q.p[2]); if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b); }); ctx.closePath(); ctx.stroke(); for (const r of race.rivals) mk(r.p[0], r.p[2], r.q.col, 1.7); const R = race.rings[race.ri]; mk(R.p[0], R.p[2], blink ? "#ffd05a" : "#fff", 2.1, true); }
+                    else { for (const b of PADS) if (b.kind === "base" && b.alive) mk(b.x, b.z, "#ffb86b", 2); for (const it of items) mk(it.p[0], it.p[2], "#7ee0a0", 1.3); for (const e of enemies) mk(e.p[0], e.p[2], blink ? "#ff4a5a" : "#ffb3c0", 1.7); if (boss) mk(boss.p[0], boss.p[2], "#ff4a5a", 3); const g = goals[gi]; if (g && g.pos) mk(g.pos[0], g.pos[2], blink ? "#7fe3f0" : "#fff", 2.2, true); }
+                    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(cx, cy - 4); ctx.lineTo(cx + 3, cy + 3); ctx.lineTo(cx, cy + 1.4); ctx.lineTo(cx - 3, cy + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+                    return RG;
+            }
             function cockpitPanels() {
                 ctx.save(); ctx.translate(VW / 2 + ckMove.x, ckMove.y); const air = mode !== "tunnel", D = CK_MFD(VW / 2), alt = air ? pl.p[1] - ground(pl.p[0], pl.p[2]) : 0, blink = Math.floor(t * 5) % 2, low = shield < 30;
                 // 왼쪽: 기체 상태
                 scr(...D[0], (x, y, w, h) => {
-                    ctx.fillStyle = "#07131a"; ctx.fillRect(x, y, w, h); T2("기체 상태", x + 4, y + 3, "#7fe3f0", 6, "left", true); T2(SHIPS[ship].name.split(" ")[0], x + w - 4, y + 3, "#9fb6c4", 6, "right");
-                    const cx = x + w * 0.27, cy = y + 34, sc = low ? (blink ? "#ff5a5a" : "#7a2430") : shield < 60 ? "#ffd05a" : "#5ff0a0"; ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = sc + "33"; ctx.strokeStyle = sc; ctx.lineWidth = 0.9; ctx.beginPath();
+                    ctx.fillStyle = "#07131a"; ctx.fillRect(x, y, w, h); T2(game === "race" ? "순위" : "기체 상태", x + 4, y + 3, "#7fe3f0", 6, "left", true); T2(SHIPS[ship].name.split(" ")[0], x + w - 4, y + 3, "#9fb6c4", 6, "right");
+                    if (game === "race" && race.rivals) standings().forEach((q, i) => { const yy = y + 11.5 + i * 6.7; if (q.me) { ctx.fillStyle = "#ffd05a33"; ctx.fillRect(x + 2, yy - 0.3, w * 0.49, 6.7); } T2(String(i + 1), x + 9, yy, "#9fb6c4", 5.6, "right"); T2(q.name, x + 12, yy, q.me ? "#ffd05a" : q.col, 5.6, "left", true); });
+                    const cx = x + w * 0.27 + (game === "race" ? 9999 : 0), cy = y + 34, sc = low ? (blink ? "#ff5a5a" : "#7a2430") : shield < 60 ? "#ffd05a" : "#5ff0a0"; ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = sc + "33"; ctx.strokeStyle = sc; ctx.lineWidth = 0.9; ctx.beginPath();
                     [[0, -20], [2.4, -11], [3, -4], [17, 7], [17, 10], [3.4, 8], [3.4, 12], [8, 16], [8, 18], [0, 16.5], [-8, 18], [-8, 16], [-3.4, 12], [-3.4, 8], [-17, 10], [-17, 7], [-3, -4], [-2.4, -11]].forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill(); ctx.stroke();
                     if (air && game !== "race") rails.forEach((v, i) => { ctx.fillStyle = v === 0 ? "#ffb86b" : "#3a3f46"; ctx.fillRect([-14, -9, 7.4, 12.4][i], 0.5 + (i === 0 || i === 3 ? 2 : -1), 1.7, 6); }); ctx.restore();
                     const bx = x + w * 0.54, bw = w * 0.42, meter = (yy, lab, v, c, tx) => { T2(lab, bx, yy, "#9fb6c4", 6); T2(tx, bx + bw, yy, "#e8f6ff", 6, "right", true); ctx.fillStyle = "#16303c"; ctx.fillRect(bx, yy + 8, bw, 3.4); ctx.fillStyle = c; ctx.fillRect(bx, yy + 8, bw * Math.max(0, Math.min(1, v)), 3.4); ctx.fillStyle = "#07131a"; for (let k = 1; k < 10; k++) ctx.fillRect(bx + bw * k / 10 - 0.25, yy + 8, 0.5, 3.4); };
@@ -1752,13 +1771,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 scr(...D[2], (x, y, w, h) => {
                     ctx.fillStyle = "#07131a"; ctx.fillRect(x, y, w, h); const cx = x + w / 2, cy = y + h * 0.66;
                     if (!air) { T2("신호 없음", cx, y + h / 2 - 4, blink ? "#ff7a5a" : "#5a3a34", 8, "center", true); return; }
-                    const RG = game === "race" ? 1100 : 2400, k = h * 0.62 / RG, cs = Math.cos(pl.yaw), sn = Math.sin(pl.yaw), rel = (px, pz) => { const dx = px - pl.p[0], dz = pz - pl.p[2]; return [cx + (dx * cs + dz * sn) * k, cy + (dz * cs - dx * sn) * k]; };
-                    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-pl.yaw); ctx.scale(CELL * k, CELL * k); ctx.imageSmoothingEnabled = true; ctx.drawImage(mapOf(), -(pl.p[0] + HALF) / CELL, -(pl.p[2] + HALF) / CELL); ctx.restore();
-                    ctx.strokeStyle = "#ffffff44"; ctx.lineWidth = 0.5; for (const f of [0.5, 1]) { ctx.beginPath(); ctx.arc(cx, cy, RG * k * f * 0.95, 0, 6.283); ctx.stroke(); }
-                    const mk = (px, pz, c, r2, keep) => { let [a, b] = rel(px, pz); if (keep) { a = Math.max(x + 4, Math.min(x + w - 4, a)); b = Math.max(y + 4, Math.min(y + h - 4, b)); } ctx.fillStyle = "#000a"; ctx.beginPath(); ctx.arc(a, b, r2 + 0.7, 0, 6.283); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a, b, r2, 0, 6.283); ctx.fill(); };
-                    if (game === "race") { ctx.strokeStyle = "#7fe3f0"; ctx.lineWidth = 0.9; ctx.beginPath(); race.rings.forEach((q, i) => { const [a, b] = rel(q.p[0], q.p[2]); if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b); }); ctx.closePath(); ctx.stroke(); for (const r of race.rivals) mk(r.p[0], r.p[2], r.q.col, 1.7); const R = race.rings[race.ri]; mk(R.p[0], R.p[2], blink ? "#ffd05a" : "#fff", 2.1, true); }
-                    else { for (const b of PADS) if (b.kind === "base" && b.alive) mk(b.x, b.z, "#ffb86b", 2); for (const it of items) mk(it.p[0], it.p[2], "#7ee0a0", 1.3); for (const e of enemies) mk(e.p[0], e.p[2], blink ? "#ff4a5a" : "#ffb3c0", 1.7); if (boss) mk(boss.p[0], boss.p[2], "#ff4a5a", 3); const g = goals[gi]; if (g && g.pos) mk(g.pos[0], g.pos[2], blink ? "#7fe3f0" : "#fff", 2.2, true); }
-                    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(cx, cy - 4); ctx.lineTo(cx + 3, cy + 3); ctx.lineTo(cx, cy + 1.4); ctx.lineTo(cx - 3, cy + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+                    const RG = mapBody(x, y, w, h, cx, cy, h * 0.62, false);
                     ctx.fillStyle = "#07131acc"; ctx.fillRect(x, y, w, 9); T2("지도", x + 4, y + 1.5, "#7fe3f0", 6, "left", true); T2(`${(RG / 1000).toFixed(1)}km`, x + w - 4, y + 1.5, "#9fb6c4", 6, "right");
                 });
                 // 경고등 줄
@@ -1780,6 +1793,54 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 G(`${gNow.toFixed(1)} G`, cx - 98, 184 + oy, 7); if (game === "race") G(`${race.place}위`, cx + 98, 184 + oy, 8, "right", true); else { G(WEAPONS[wi].name, cx + 98, 184 + oy, 7, "right", true); G(ammo[wi] === Infinity ? "∞" : String(ammo[wi]), cx + 98, 193 + oy, 7, "right"); G(`미사일 ${rails.filter((v) => v === 0).length}`, cx - 98, 193 + oy, 7); }
                 if (lowAlt(alt) && Math.floor(t * 4) % 2) { ctx.shadowColor = "#ff2a2a"; T2("PULL UP", cx, 176 + oy, "#ff6b6b", 11, "center", true); } ctx.restore();
             }
+            // ================ 뒤에서 · 위에서 보기의 화면 글자 (왼쪽 아래 상태판 · 오른쪽 아래 지형 지도)
+            const TOPK = 2.5, tk = (v) => (cam === 2 && mode !== "tunnel" ? v : 1);   // 위에서 볼 때 기체 · 적 · 총알을 키우는 배수
+            let lookBack = false, topYaw = null, camT = 0, hitDir = null;
+            function plate(x, y, w, h) { ctx.fillStyle = "rgba(8,12,22,.62)"; ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h - 5); ctx.lineTo(x + w - 5, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "rgba(127,227,240,.4)"; ctx.lineWidth = 0.7; ctx.stroke(); }
+            function flightPanel() {
+                const x = 8, h = game === "race" ? 40 : 56, y = VH - h - 8, w = 146, low = shield < 30, blink = Math.floor(t * 5) % 2, air = mode === "air" || mode === "done"; plate(x, y, w, h);
+                const meter = (yy, lab, v, c) => { T2(lab, x + 6, yy - 1.5, "#b9cbd8", 7); ctx.fillStyle = "#1a2c3a"; ctx.fillRect(x + 25, yy, 46, 5); ctx.fillStyle = c; ctx.fillRect(x + 25, yy, 46 * Math.max(0, Math.min(1, v)), 5); ctx.fillStyle = "#0a101c"; for (let k = 1; k < 10; k++) ctx.fillRect(x + 25 + 4.6 * k - 0.3, yy, 0.6, 5); };
+                meter(y + 8, "실드", shield / 100, low ? (blink ? "#ff5a5a" : "#7a2430") : "#5ff0a0"); meter(y + 20, "연료", boost, boost < 0.2 ? "#ff7a5a" : "#5fd0ff");
+                T2(String(Math.round(pl.speed)), x + 108, y + 3, keys.Shift && boost > 0.02 ? "#ff9a4a" : "#fff", 15, "right", true); T2("속도", x + 111, y + 10, "#b9cbd8", 7);
+                const alt = air ? Math.round(pl.p[1] - ground(pl.p[0], pl.p[2])) : 0; T2(air ? String(alt) : "–", x + 108, y + 21, air && cam !== 2 && lowAlt(alt) ? "#ff6b6b" : "#fff", 11, "right", true); T2(cam === 2 && air ? "고도 자동" : "고도", x + 111, y + 24.5, "#b9cbd8", 7);
+                if (game === "race") { const s2 = race.slip > 0 ? "뒤에 붙음: 연료 충전" : race.lowNow > 0 ? "저공: 연료 충전" : ""; T2(s2 || SHIPS[ship].name.split(" ")[0], x + 6, y + 30, s2 ? "#8dffb0" : "#9fb2c2", 6.6); return; }
+                ctx.fillStyle = "rgba(127,227,240,.2)"; ctx.fillRect(x + 5, y + 36, w - 10, 0.6); T2(`${wi + 1} ${WEAPONS[wi].name}`, x + 6, y + 41, WEAPONS[wi].col, 8.4, "left", true); T2(ammo[wi] === Infinity ? "∞" : String(ammo[wi]), x + 86, y + 41, "#fff", 8.4, "right", true);
+                T2("F", x + 94, y + 41.5, "#ffb86b", 7.4, "left", true); rails.forEach((v, i) => { const q = x + 102 + i * 9.6, f = 8 * (1 - v / 3.5); ctx.fillStyle = "#2a3340"; ctx.fillRect(q, y + 41, 6.6, 8); ctx.fillStyle = v === 0 ? "#ffb86b" : "#7d6248"; ctx.fillRect(q, y + 49 - f, 6.6, f); });
+            }
+            function roundMap() {
+                const R = 33, cx = VW - R - 9, cy = VH - R - 9; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fillStyle = "#07131a"; ctx.fill(); ctx.clip(); const RG = mapBody(cx - R, cy - R, R * 2, R * 2, cx, cy, R, true); ctx.restore();
+                ctx.strokeStyle = "rgba(127,227,240,.75)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke(); const a = -pl.yaw - Math.PI / 2, nx = cx + Math.cos(a) * R, ny = cy + Math.sin(a) * R; ctx.fillStyle = "#07131a"; ctx.beginPath(); ctx.arc(nx, ny, 4.6, 0, 6.283); ctx.fill(); T2("북", nx, ny - 3.6, "#ff9a8a", 6.4, "center", true); T2(`${(RG / 1000).toFixed(1)}km`, cx, cy + R - 9, "#dbe8f0", 5.6, "center");
+            }
+            // 조준: 겨누는 적까지의 거리에 맞춰 십자를 놓고, 적이 갈 자리를 동그라미로 알려 준다
+            function aimMarks(VP, F) {
+                let best = null, bs = 0.93; if (game !== "race" && mode === "air") for (const g of targets()) { const d = V.sub(g.p, pl.p), l = V.len(d), k = V.dot(d, F.f) / l; if (l < 950 && k > bs) { bs = k; best = { g, l }; } }
+                const q = proj(VP, V.add(pl.p, V.mul(F.f, best ? best.l : 400))); let on = false;
+                if (best) {
+                    const tt = best.l / (pl.speed + [520, 480, 330, 260, 520][wi]), lead = best.g.kind === "drone" ? V.add(best.g.p, V.mul(best.g.o.f, 78 * tt)) : best.g.p, d = V.sub(lead, pl.p), al = V.dot(d, F.f), ql = proj(VP, lead); on = V.len(V.sub(d, V.mul(F.f, al))) < best.g.r;
+                    if (ql.w > 0) { ctx.strokeStyle = on ? "#ff5a5a" : "#ffd05a"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(ql.x, ql.y, 5.5, 0, 6.283); ctx.stroke(); if (!on && q.w > 0) { ctx.globalAlpha = 0.45; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(ql.x, ql.y); ctx.stroke(); ctx.globalAlpha = 1; } if (best.g.kind !== "boss") txt((on ? "조준됨 " : "") + Math.round(best.l) + "m", ql.x, ql.y + 8, on ? "#ff8a8a" : "#ffe09a", 7, "center"); }
+                }
+                if (q.w > 0) { ctx.strokeStyle = ctx.fillStyle = on ? "#ff5a5a" : P.cyan; ctx.lineWidth = 1.3; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(q.x + a * 3, q.y + b * 3); ctx.lineTo(q.x + a * 8, q.y + b * 8); ctx.stroke(); } ctx.fillRect(q.x - 0.7, q.y - 0.7, 1.4, 1.4); }
+            }
+            function topMarks(VP, F) {   // 위에서 보기: 쏘는 방향 · 갈 길 · 링 자리
+                if (mode !== "air") return; const at = (p) => proj(VP, p), me = at(pl.p); ctx.save(); ctx.lineCap = "round";
+                const line = (L, c, w2, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w2; ctx.setLineDash(dash); ctx.beginPath(); L.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); ctx.setLineDash([]); };
+                if (game === "race") {
+                    const n = race.rings.length, R0 = race.rings[race.ri], s1 = race.loop.at[race.ri], L = [me, at(R0.p)]; for (let d = 35; d < 900; d += 35) L.push(at(loopAt(s1 + d))); line(L, "rgba(255,208,90,.6)", 2.2, [5, 6]);
+                    for (let k = 2; k >= 0; k--) { const R = race.rings[(race.ri + k) % n], q = at(R.p), b = basis(R.n); line([at(V.add(R.p, V.mul(b.r, 26))), at(V.add(R.p, V.mul(b.r, -26)))], k ? "rgba(200,225,255,.75)" : "#ffd05a", k ? 2 : 4, []); if (!k) { ctx.strokeStyle = "#ffd05a"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(q.x, q.y, 18 + Math.sin(t * 6) * 2, 0, 6.283); ctx.stroke(); } }
+                } else {
+                    line([at(V.add(pl.p, V.mul(F.f, 40))), at(V.add(pl.p, V.mul(F.f, 420)))], "rgba(127,227,240,.45)", 1.2, [3, 5]);
+                    const g = goals[gi]; if (g && g.pos) { const q = at(g.type === "boss" && boss ? boss.p : g.pos); ctx.translate(me.x, me.y); ctx.rotate(Math.atan2(q.y - me.y, q.x - me.x)); ctx.fillStyle = P.cyan; ctx.beginPath(); ctx.moveTo(42, 0); ctx.lineTo(33, -5); ctx.lineTo(36, 0); ctx.lineTo(33, 5); ctx.closePath(); ctx.fill(); }
+                }
+                ctx.restore();
+            }
+            function hitMark() {   // 맞은 방향: 화면 가운데 둘레의 붉은 호
+                if (!hitDir || t - hitDir.t > 1.1 || t < hitDir.t || cam === 2) return; const a = hitDir.a - pl.yaw - Math.PI / 2; ctx.save(); ctx.globalAlpha = 1 - (t - hitDir.t) / 1.1; ctx.strokeStyle = "#ff4a4a"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(VW / 2, cam === 1 ? 137 : VH / 2, 58, a - 0.38, a + 0.38); ctx.stroke(); ctx.restore();
+            }
+            function present(F) {   // 한 장 그리기 (X 를 누르는 동안 뒤 보기)
+                const c0 = cam; lookBack = !!keys.x && !menu && mode === "air" && cam !== 2; if (lookBack) cam = 0;
+                try { const VP = render(F); if (menu) menuDraw(); else hud(VP, F); } finally { if (lookBack) { camPos = null; cam = c0; } lookBack = false; }
+            }
+
             const CY = () => (HQ ? 68 : 0);
             function cockpit() {
                 if (HQ) return cockpitPanels();
@@ -1830,21 +1891,21 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (mode === "air" && race.rivals) {
                     if (race.cd <= 0) for (const [d, r] of race.rivals.map((r) => [V.len(V.sub(r.p, pl.p)), r]).sort((a, b) => a[0] - b[0]).filter((q) => q[0] > 12 && q[0] < 900).slice(0, 3)) { const q = proj(VP, V.add(r.p, [0, 7, 0])); if (onScr(q)) txt(`${r.q.name} ${Math.round(d)}m`, q.x, q.y - 9, r.q.col, 7, "center"); }
                     const up = race.up > 0;
-                    const SX = cam === 1 && HQ ? 40 : cam === 1 ? VW - 92 : 8, SY = cam === 1 && HQ ? 60 : cam === 1 ? 118 : 96; txt(`${race.place}위`, SX, SY, up ? P.mint : race.place <= 3 ? P.yellow : P.white, up ? 22 : 18, "left", true); txt(`/ ${race.rivals.length + 1}`, SX + 34, SY + 8, P.dim, 9);
-                    if (cam !== 1) standings().forEach((q, i) => txt(`${i + 1} ${q.name}`, 8, SY + 24 + i * 10, q.me ? P.yellow : q.col, 8, "left", q.me));
-                    if (race.slip > 0) txt("뒤에 붙음 — 연료 충전", VW / 2, cam === 1 ? (HQ ? 196 : 144) : 94, P.mint, 9, "center", true);
+                    const SX = cam === 1 && HQ ? 40 : cam === 1 ? VW - 92 : 8, SY = cam === 1 && HQ ? 60 : cam === 1 ? 118 : 58; txt(`${race.place}위`, SX, SY, up ? P.mint : race.place <= 3 ? P.yellow : P.white, up ? 22 : 18, "left", true); txt(`/ ${race.rivals.length + 1}`, SX + 34, SY + 8, P.dim, 9);
+                    if (cam !== 1 && !lookBack) standings().forEach((q, i) => txt(`${i + 1} ${q.name}`, 8, SY + 24 + i * 10, q.me ? P.yellow : q.col, 8, "left", q.me));
+                    if (race.slip > 0 && cam === 1) txt("뒤에 붙음 — 연료 충전", VW / 2, cam === 1 ? (HQ ? 196 : 144) : 94, P.mint, 9, "center", true);
                 }
                 const lap = Math.min(LAPS, race.laps.length + 1), cur = race.cd > 0 ? 0 : (mode === "done" ? race.fin : t - race.t0);
                 txt(`${lap}/${LAPS}바퀴 · 링 ${race.ri === 0 && race.passed ? race.rings.length : race.ri}/${race.rings.length}`, VW / 2, top, P.cyan, 10, "center", true);
                 txt(fmtT(cur), VW / 2, top + 13, P.white, 13, "center", true);
                 txt(`최고 ${fmtT(race.best)} · 최고 바퀴 ${fmtT(race.bestLap)}`, VW / 2, top + 30, P.dim, 8, "center");
                 const mt = medalT(rc), bm = medalOf(rc, race.best);
-                if (cam !== 1) { txt(`금 ${fmtT(mt[0])}`, 8, 44, MEDALC[3], 8); txt(`은 ${fmtT(mt[1])}`, 8, 54, MEDALC[2], 8); txt(`동 ${fmtT(mt[2])}`, 8, 64, MEDALC[1], 8); txt(`내 메달: ${MEDAL[bm]}`, 8, 74, MEDALC[bm], 8); }
+                if (cam !== 1) { txt(`금 ${fmtT(mt[0])}`, 8, 8, MEDALC[3], 8); txt(`은 ${fmtT(mt[1])}`, 8, 18, MEDALC[2], 8); txt(`동 ${fmtT(mt[2])}`, 8, 28, MEDALC[1], 8); txt(`내 메달: ${MEDAL[bm]}`, 8, 38, MEDALC[bm], 8); }
                 else txt(`금 ${fmtT(mt[0])} · 은 ${fmtT(mt[1])} · 동 ${fmtT(mt[2])} · 내 메달: ${MEDAL[bm]}`, VW / 2, 50, MEDALC[bm || 2], 8, "center");
-                if (race.lowNow > 0 && mode === "air" && !(HQ && cam === 1)) txt("저공 비행 — 연료 충전", VW / 2, cam === 1 ? 132 : 70, P.mint, 9, "center", true);
+                if (race.lowNow > 0 && mode === "air" && !HQ && cam === 1) txt("저공 비행 — 연료 충전", VW / 2, cam === 1 ? 132 : 70, P.mint, 9, "center", true);
                 if (race.low && mode === "air" && race.ri >= race.low[0] && race.ri <= race.low[1]) txt("▼ 저공 구간", VW / 2, cam === 1 ? 120 : 58, P.cyan, 9, "center", true);
                 if (race.brs.includes(race.ri) && mode === "air") txt("다리 밑으로!", VW / 2, cam === 1 ? 108 : 82, P.orange, 9, "center", true);
-                if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = 8, y0 = cam === 1 ? 52 : mode === "done" ? 90 : 202; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
+                if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = 8, y0 = cam === 1 ? 52 : mode === "done" ? 60 : 162; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
                 race.laps.forEach((x, i) => txt(`${i + 1}바퀴 ${fmtT(x)}`, VW - 8, (cam === 1 ? 40 : 16) + i * 10, P.ink, 8, "right"));
                 if (race.cd > 0) txt(String(Math.ceil(race.cd)), VW / 2, VH / 2 - 40, P.yellow, 34, "center", true);
                 if (mode === "done") {
@@ -1860,15 +1921,15 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             function keyPanel() {   // 화면 오른쪽 단축키 설명 (H 로 숨김)
                 if (cam === 1 && OX < 50) { if (keyHelp) txt("H: 단축키 설명 (다른 시점에서 보임)", VW - 8, 140, P.dim, 8, "right"); return; }
-                const x = VW - 100, y0 = cam === 1 && !HQ ? 154 : cam === 1 ? 34 : 64;
+                const x = VW - 100, y0 = cam === 1 && !HQ ? 152 : cam === 1 ? 34 : 44, rh = cam === 1 && !HQ ? 8.6 : 10;
                 if (!keyHelp) { txt("H: 단축키", VW - 6, y0, P.dim, 8, "right"); return; }
                 const L = mode === "tunnel" ? [["← → ↑ ↓", "피하기"], ["Shift", "가속"], ["Space", "쏘기"]]
-                    : [["← →", "돌기"], ["↓ / ↑", "오르기 / 내리기"], ["Shift", "가속(연료)"], ["R", "배럴 롤"]];
+                    : [["← →", "돌기"], cam === 2 ? ["↑ / ↓", "빠르게 / 느리게"] : ["↓ / ↑", "오르기 / 내리기"], ["Shift", "가속(연료)"], ["R", "배럴 롤"]];
                 if (mode !== "tunnel") { if (game === "race") L.push(["Enter", "다시 달리기"], ["N", "다음 코스"]); else L.push(["Space", "쏘기"], ["F", "미사일"], ["1~5 · Z", "무기"], ["Enter", "완료 뒤 다음"]); }
-                L.push(["C", "시점"], ["V", "기체"], ["G", "나무 양"], ["T", "그래픽"], ["P", "멈춤"], ["B", "처음 화면"], ["H", "이 설명 숨기기"]);
-                ctx.fillStyle = "#0b0a1499"; ctx.fillRect(x - 4, y0 - 3, 100, L.length * 10 + 17);
+                if (cam !== 2 && mode !== "tunnel") L.push(["X", "뒤 보기"]); L.push(["C", "시점"], ["V", "기체"], ["G", "나무 양"], ["T", "그래픽"], ["P", "멈춤"], ["B", "처음 화면"], ["H", "이 설명 숨기기"]);
+                ctx.fillStyle = "#0b0a1499"; ctx.fillRect(x - 4, y0 - 3, 100, L.length * rh + 17);
                 txt("단축키", x, y0, P.yellow, 8, "left", true);
-                L.forEach((q, i) => { txt(q[0], x, y0 + 12 + i * 10, P.cyan, 8); txt(q[1], x + 40, y0 + 12 + i * 10, P.ink, 8); });
+                L.forEach((q, i) => { txt(q[0], x, y0 + 12 + i * rh, P.cyan, 8); txt(q[1], x + 40, y0 + 12 + i * rh, P.ink, 8); });
             }
             function hud(VP, F) {
                 speedLines();
@@ -1885,21 +1946,18 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     const g = goals[gi];
                     if (g && g.pos && mode === "air") {
                         const gp = g.type === "boss" && boss ? boss.p : g.pos, q = proj(VP, gp), dd = Math.round(V.len(V.sub(gp, pl.p)));
-                        if (onScr(q)) { const k = Math.max(6, Math.min(22, 1800 / Math.max(1, q.w))); ctx.strokeStyle = P.cyan; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(q.x + a * k, q.y + b * (k - 4)); ctx.lineTo(q.x + a * k, q.y + b * k); ctx.lineTo(q.x + a * (k - 4), q.y + b * k); ctx.stroke(); }); txt(dd + "m", q.x, q.y + k + 2, P.cyan, 8, "center"); }
+                        if (onScr(q)) { const k = Math.max(6, Math.min(22, 1800 / Math.max(1, q.w))); ctx.strokeStyle = P.cyan; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(q.x + a * k, q.y + b * (k - 4)); ctx.lineTo(q.x + a * k, q.y + b * k); ctx.lineTo(q.x + a * (k - 4), q.y + b * k); ctx.stroke(); }); if (cam === 1 && HQ) { ctx.fillStyle = "#04140cb0"; ctx.fillRect(q.x - 14, q.y - k - 12, 28, 10); txt(dd + "m", q.x, q.y - k - 12, P.cyan, 8, "center"); } else txt(dd + "m", q.x, q.y + k + 2, P.cyan, 8, "center"); }
                         else edge(q, P.cyan, dd + "m");
                     }
                     if (game === "race") raceHud(VP, onScr, edge);
-                    const aim = proj(VP, V.add(pl.p, V.mul(F.f, 220))); if (aim.w > 0) { ctx.fillStyle = P.cyan; ctx.fillRect(aim.x - 6, aim.y, 4, 1); ctx.fillRect(aim.x + 3, aim.y, 4, 1); ctx.fillRect(aim.x, aim.y - 6, 1, 4); ctx.fillRect(aim.x, aim.y + 3, 1, 4); }
+                    if (!lookBack) { if (cam === 2) topMarks(VP, F); else aimMarks(VP, F); }
                 }
                 if (mode === "tunnel") for (const ob of TN.obs) if (ob.type === "mine" && ob.hp > 0 && ob.p && ob.s > tn.s && ob.s - tn.s < 300) { const q = proj(VP, ob.p); if (onScr(q)) { ctx.strokeStyle = P.red; ctx.strokeRect(Math.round(q.x) - 4.5, Math.round(q.y) - 4.5, 9, 9); } }
                 if (cam === 1 && mode === "air") headUp(VP);
                 if (cam === 1) cockpit();
                 else {
-                    bar(8, 14, 70, 6, shield / 100, shield < 30 ? P.red : P.mint, "실드"); bar(8, 30, 70, 4, boost, P.cyan, "");
-                    
-                    if (game !== "race") txt(weaponTxt(), 8, VH - 14, WEAPONS[wi].col, 9); if (game !== "race") txt("F 미사일 " + rails.map((x) => (x === 0 ? "■" : "□")).join(""), 8, VH - 38, P.orange, 8);
-                    if (mode === "air") txt(`속도 ${Math.round(pl.speed)}  고도 ${Math.round(pl.p[1] - ground(pl.p[0], pl.p[2]))}`, 8, VH - 26, P.ink, 8);
-                    const names = ["뒤에서", "조종석", "위에서 (2D)"]; txt("C: " + names[cam], VW - 8, 4, P.dim, 8, "right");
+                    flightPanel();
+                    const names = ["뒤에서", "조종석", "위에서 (2D)"]; txt(lookBack ? "X: 뒤 보기" : "C: " + names[cam], VW - 8, 4, P.dim, 8, "right");
                 }
                 // 목표 글자
                 const g = goals[gi];
@@ -1911,7 +1969,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     txt(s2, VW / 2, cam === 1 ? 8 : 4, P.cyan, 10, "center", true);
                 }
                 if (boss) { bar(VW / 2 - 70, cam === 1 ? 22 : 18, 140, 6, boss.hp / boss.max, P.red); txt("보스", VW / 2 - 74, cam === 1 ? 21 : 17, P.red, 8, "right"); }
-                if (mode !== "tunnel" && !(HQ && cam === 1)) radar(cam === 1 ? 350 + OX : VW - 36, cam === 1 ? 182 + CY() : VH - 52, cam === 1 ? 24 : 28);
+                hitMark();
+                if (cam !== 1) { if (mode !== "tunnel") roundMap(); } else if (mode !== "tunnel" && !HQ) radar(cam === 1 ? 350 + OX : VW - 36, cam === 1 ? 182 + CY() : VH - 52, cam === 1 ? 24 : 28);
                 if (mode === "air" && game !== "race" && cam !== 2 && !(HQ && cam === 1) && pl.p[1] - ground(pl.p[0], pl.p[2]) < 22 && Math.floor(t * 4) % 2) txt("고도가 낮습니다!", VW / 2, cam === 1 ? 120 : 46, P.red, 11, "center", true);
                 if (mode === "air" && outT > 0) txt("작전 구역 밖 — 되돌아갑니다", VW / 2, cam === 1 ? 132 : 58, P.orange, 10, "center");
                 if (msgT > 0 && mode !== "over") txt(msg, VW / 2, cam === 1 ? 34 : 30, P.yellow, 11, "center", true);
@@ -1937,7 +1996,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (HQ && raw > 0 && raw < 1.5 && document.visibilityState === "visible") {   // 느린 PC: 해상도를 저절로 낮춘다 (1 → 0.8 → 0.64 → 0.5)
                     slow = raw > 0.026 ? slow + (raw > 0.07 ? 5 : 1) : Math.max(0, slow - 2); if (slow > 90 && rs > 0.5) { rs = Math.max(0.5, rs * 0.8); slow = 0; setGfx(true); }
                 }
-                const VP = render(F0); if (menu) menuDraw(); else hud(VP, F0);
+                present(F0);
             }
             const nextCourse = () => { let ci = 0; for (let k = 0; k < COURSES.length; k++) if (courseOpen(k)) { ci = k; if (!medalOf(k, raceData[k] && raceData[k].best)) break; } return ci; };   // 열린 코스 중 아직 메달이 없는 첫 코스
             const menuGo = (i) => { menu = false; paused = false; api.sfx("win"); if (i === 1) loadRace(nextCourse()); else { if (game !== "mission") loadMission(Math.min(mi, unlock), true); msg = `${TH.name} · 미션 ${mi + 1} "${MISSIONS[mi].name}"`; msgT = 4; inv = 2.5; } };
@@ -1999,7 +2058,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (!e.repeat && e.type !== "keydown") setTimeout(() => { keys[k] = false; }, 150);   // 버튼처럼 한 번만 눌린 키(자동 검사 등)
                 },
                 keyup(e) { keys[norm(e.key)] = false; },
-                _dbg: () => ({ get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; const VP = render(F0); if (menu) menuDraw(); else hud(VP, F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
+                _dbg: () => ({ get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; topYaw = null; present(F0); }, get keys() { return keys; }, get enemies() { return enemies; }, get camPos() { return camPos; }, get shield() { return shield; }, addDrone(p, f) { enemies.push({ p, f, cd: 9, hp: 3 }); }, setHit(a) { hitDir = { a, t }; }, draw() { present(F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
                 stop() {
                     cancelAnimationFrame(raf); raf = 0; api.musicStop();
                     c.removeEventListener("mousemove", onMove); c.removeEventListener("mousedown", onDown); window.removeEventListener("mouseup", onUp); c.removeEventListener("contextmenu", onCtx);
