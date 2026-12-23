@@ -1272,6 +1272,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function netStep(dt) {   // 매 프레임: 상대 위치 받기 · 내 위치 보내기
                 const v = room.view(), N = netRace;
                 if (v.rn > N.rn) { netBack(); netWait(); return; }
+                netScore(v);
                 for (const r0 of race.rivals) {
                     if (r0.slot === undefined) continue;
                     const q = v.players.find((x) => x.slot === r0.slot);
@@ -1281,7 +1282,26 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 }
                 if (race.rivals.some((r0) => r0.gone)) { for (const r0 of race.rivals) if (r0.gone) { msg = `${r0.q.name} 님이 나갔습니다`; msgT = 2; } race.rivals = race.rivals.filter((r0) => !r0.gone); }
                 N.sendT -= dt;
-                if (N.sendT <= 0) { N.sendT = 0.1; const n = Math.round; room.send([n(pl.p[0] * 10) / 10, n(pl.p[1] * 10) / 10, n(pl.p[2] * 10) / 10, n(pl.yaw * 1000), n(pl.pitch * 1000), n(pl.roll * 1000), n(pl.speed), n(mode === "done" ? race.meEnd : myProg()), n(room.now()), N.rn]); }
+                if (N.sendT <= 0) { N.sendT = 0.1; const n = Math.round; room.send([n((N.park || pl.p)[0] * 10) / 10, n((N.park || pl.p)[1] * 10) / 10, n((N.park || pl.p)[2] * 10) / 10, n(pl.yaw * 1000), n(pl.pitch * 1000), n(pl.roll * 1000), n(pl.speed), n(mode === "done" ? race.meEnd : myProg()), n(room.now()), N.rn]); }
+            }
+            const specList = () => race.rivals.filter((q) => !q.fin);
+            function specNext() {   // Space: 다음 기체 (마지막 다음은 내 결과 화면)
+                const N = netRace, L = specList(), i = L.indexOf(N.spec);
+                if (!N.park) N.park = pl.p.slice();
+                N.spec = L[i + 1] || null; camPos = null; trail = [[], []]; api.sfx("click");
+                if (!N.spec) specEnd();
+            }
+            function specEnd() { const N = netRace; N.spec = null; if (N.park) pl.p = N.park.slice(); pl.speed = 0; camPos = null; trail = [[], []]; }
+            function specStep() {
+                const N = netRace; if (!N.spec) return;
+                if (N.spec.fin || !race.rivals.includes(N.spec)) { const L = specList(); if (!L.length) { specEnd(); return; } N.spec = L[0]; camPos = null; trail = [[], []]; }
+                const q = N.spec, f = q.f; pl.p = q.p.slice(); pl.yaw = Math.atan2(f[0], -f[2]); pl.pitch = Math.asin(Math.max(-1, Math.min(1, f[1]))); pl.roll = q.roll; pl.speed = q.speed;
+            }
+            // 전적: 사람 중에서 가장 먼저 들어온 쪽이 1승 (결과가 오갈 시간을 두고 판단)
+            function netScore(v) {
+                const N = netRace; if (N.scored || mode !== "done" || doneT < 0.8) return; N.scored = true;
+                const mine = Math.round(race.fin * 1000), others = v.players.filter((q) => !q.me && q.f && q.f.n === N.rn);
+                if (race.rivals.some((q) => q.slot !== undefined) || others.length) { if (others.every((q) => q.f.t >= mine)) room.win(); }
             }
             function netBack() { netRace = null; menu = true; menuSel = 2; keys = {}; lob = { scr: "room", code: "", err: "", busy: false }; api.music(TUNE); }
             function netWait() {   // 대기실에서 방장이 출발시키기를 기다린다
@@ -1324,7 +1344,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     const v = room.view(), co = COURSES[v.course % COURSES.length];
                     txt(`방 번호 ${room.code}`, mid, 68, P.yellow, 20, "center", true);
                     txt(`${v.host ? "◀ " : ""}코스 ${(v.course % COURSES.length) + 1}. ${THEMES[co.p].name.split(" ")[0]} · ${co.name}${v.host ? " ▶" : ""}`, mid, 96, P.cyan, 11, "center", true);
-                    for (let i = 0; i < 4; i++) { const q = v.players[i]; txt(q ? `${i + 1}. ${q.name}${q.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""}` : `${i + 1}. 빈자리`, mid, 120 + i * 14, q ? (q.me ? P.yellow : P.white) : P.dim, 11, "center", !!q); }
+                    for (let i = 0; i < 4; i++) { const q = v.players[i]; txt(q ? `${i + 1}. ${q.name}${q.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""} · ${q.w}승${q.f && q.f.n === v.rn && v.rn ? ` · 지난 판 ${fmtT(q.f.t / 1000)}` : ""}` : `${i + 1}. 빈자리`, mid, 120 + i * 14, q ? (q.me ? P.yellow : P.white) : P.dim, 11, "center", !!q); }
                     txt(`컴퓨터 경쟁기 ${7 - Math.max(1, v.players.length)}대가 함께 달립니다`, mid, 182, P.dim, 9, "center");
                     txt(v.host ? (v.players.length < 2 ? "친구에게 방 번호를 알려 주세요" : "Enter: 출발") : "방장이 출발시키기를 기다립니다", mid, 206, Math.floor(t * 2) % 2 ? P.white : P.dim, 12, "center", true);
                     if (!window.SKY_TOUCH) txt(`${v.host ? "← →: 코스 · " : ""}V: 기체 (${SHIPS[ship].name.split(" ")[0]}) · B: 나가기`, mid, 236, P.dim, 10, "center");
@@ -1456,7 +1476,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const L = keys.ArrowLeft || keys.a, R = keys.ArrowRight || keys.d, U = keys.ArrowUp || keys.w, D = keys.ArrowDown || keys.s;
                 const live = mode === "air" || mode === "tunnel", B = keys.Shift && boost > 0.02 && live;
                 boost = B ? Math.max(0, boost - dt * 0.3) : Math.min(1, boost + dt * 0.04);
-                if (mode === "done") { doneT += dt; pl.p = V.add(pl.p, [0, dt * 30, 0]); }
+                if (mode === "done") { doneT += dt; if (netRace && netRace.spec) specStep(); else { pl.p = V.add(pl.p, [0, dt * 30, 0]); if (netRace && netRace.park) netRace.park = pl.p.slice(); } }
                 if (netRace) { const el = (room.now() - netRace.start) / 1000; netStep(dt); if (!netRace) return frameOf(); if (mode === "air") race.t0 = t - Math.max(0, el); }
                 if (game === "race" && race.cd > 0 && mode === "air") {   // 3 · 2 · 1 · 출발
                     const c0 = Math.ceil(race.cd); if (netRace) race.cd = (netRace.start - room.now()) / 1000; else race.cd -= dt; const c1 = Math.ceil(race.cd);
@@ -1680,7 +1700,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 }
                 if (!HQ) return;
                 if (!shPass) for (const r of fxRings) { if (r.t < 0) continue; const k = r.t / r.max, sc = 0.15 + k * (r.max > 1 ? 1.4 : 0.8); draw(M.ringW, modelS([1, 0, 0], [0, 0, 1], [0, -1, 0], r.p, sc, sc, 0.12), V.mul(r.c, 0.75 * (1 - k)), 1); }
-                if (cam !== 1 && mode !== "over" && !(inv > 0 && Math.floor(t * 12) % 2)) draw(M.plane, model(V.mul(F.r, SHIPS[ship].wing), F.u, F.f, pl.p, tk(TOPK)), V.mul(SHIPS[ship].tint, 0.87));
+                if (cam !== 1 && mode !== "over" && !(netRace && netRace.spec) && !(inv > 0 && Math.floor(t * 12) % 2)) draw(M.plane, model(V.mul(F.r, SHIPS[ship].wing), F.u, F.f, pl.p, tk(TOPK)), V.mul(SHIPS[ship].tint, 0.87));
                 if (!shPass && game === "race" && race.ghost && !inT && mode === "air") {
                     const gh = ghostAt(race.cd > 0 ? 0 : t - race.t0);
                     if (gh) { const s0 = { pitch: pl.pitch, yaw: pl.yaw, roll: pl.roll }; pl.pitch = gh.pitch; pl.yaw = gh.yaw; pl.roll = gh.roll; const GF = frameOf(); Object.assign(pl, s0);
@@ -1757,7 +1777,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const arr = [];
                 for (const tr of trail) for (let k = 1; k < tr.length; k++) for (const v of [tr[k - 1], tr[k]]) arr.push(v[0], v[1], v[2], 0, 1, 0, 1, 1, 1, 3);
                 if (arr.length && cam !== 1 && mode !== "done") { gl.bindBuffer(gl.ARRAY_BUFFER, trailBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW); draw({ b: trailBuf, n: arr.length / 10 }, I4, [0.95, 0.95, 1], 1, gl.LINES); }
-                if (cam !== 1 && mode !== "over" && !(inv > 0 && Math.floor(t * 12) % 2)) {
+                if (cam !== 1 && mode !== "over" && !(netRace && netRace.spec) && !(inv > 0 && Math.floor(t * 12) % 2)) {
                     const ps = tk(TOPK);
                     if (craft === 0) {
                         draw(M.plane, model(V.mul(F.r, SHIPS[ship].wing), F.u, F.f, pl.p, ps), SHIPS[ship].tint);
@@ -2003,7 +2023,11 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = 8, y0 = cam === 1 ? 52 : mode === "done" ? 60 : 162; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
                 race.laps.forEach((x, i) => txt(`${i + 1}바퀴 ${fmtT(x)}`, VW - 8, (cam === 1 ? 40 : 16) + i * 10, P.ink, 8, "right"));
                 if (race.cd > 0) txt(String(Math.ceil(race.cd)), VW / 2, VH / 2 - 40, P.yellow, 34, "center", true);
-                if (mode === "done") {
+                if (mode === "done" && netRace && netRace.spec) {
+                    txt(`관전: ${netRace.spec.q.name}`, VW / 2, 46, P.mint, 13, "center", true);
+                    txt(window.SKY_TOUCH ? "관전: 다음 · 확인: 대기실" : "Space: 다음 · Enter: 대기실", VW / 2, 62, P.ink, 9, "center");
+                } else if (mode === "done") {
+                    if (netRace && specList().length) txt(window.SKY_TOUCH ? "관전 버튼: 남은 사람 보기" : "Space: 남은 사람 관전", VW / 2, 50, P.mint, 9, "center", true);
                     ctx.fillStyle = "#000000aa"; ctx.fillRect(VW / 2 - 152, 60, 304, 120);
                     txt(`"${COURSES[rc].name}" 완주! · ${race.place}위`, VW / 2, 70, P.yellow, 14, "center", true);
                     txt(`기록 ${fmtT(race.fin)}` + (race.nb ? " · 새 기록!" : ` · 최고 ${fmtT(race.best)}`), VW / 2, 94, race.nb ? P.mint : P.ink, 11, "center", true);
@@ -2128,6 +2152,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
             const pick = (i) => { if (i === 0 || ammo[i] > 0) { wi = i; api.sfx("click"); } else { msg = `${WEAPONS[i].name} 탄약 없음`; msgT = 0.8; api.sfx("error"); } };
             const inst = {
+                join(code) { if (!NET || !/^[0-9]{4}$/.test(code)) return; netLeave(); if (!menu) loadRace(rc); menu = true; menuSel = 2; keys = {}; lob = { scr: "home", code: "", err: "", busy: false }; netEnter(NET.join(code, ship)); },
+                open: (i) => (i >= MISSIONS.length ? courseOpen(i - MISSIONS.length) : canPlay(i)),
                 buttons: [{ label: "처음 화면", key: "b", title: "B · 모드 고르기" }, { label: "시점 바꾸기", key: "c", title: "C" }, { label: "기체 바꾸기", key: "v", title: "V · 팔콘 / 스트라이커 / 스왈로" }, { label: "무기", key: "z", title: "Z · 1~5" }, { label: "나무 적게", key: "g", title: "G · 느린 PC 용", on: () => TREE_K < 1 }, { label: "고화질", key: "t", title: "T · 고화질 / 픽셀 화면", on: () => HQ }, { label: "단축키 설명", key: "h", title: "H · 화면 오른쪽 설명 켜기/끄기", on: () => keyHelp }, { label: "멈춤", key: "p", title: "P", on: () => paused }],
                 choice: { label: "미션/코스", items: [...MISSIONS.map((m, i) => `${i + 1}. ${THEMES[m.p].name.split(" ")[0]} · ${m.name}`), ...COURSES.map((co, i) => `경주 ${i + 1}. ${THEMES[co.p].name.split(" ")[0]} · ${co.name}`)], get: () => (game === "race" ? MISSIONS.length + rc : mi),
                     set: (i) => { netLeave(); menu = false; if (i >= MISSIONS.length) { const ci = i - MISSIONS.length; if (!courseOpen(ci)) { msg = `경주 ${ci + 1} 은 잠겨 있습니다 (앞 코스에서 동메달 이상을 따면 열림)`; msgT = 2.5; api.sfx("error"); return; } paused = false; loadRace(ci); return; } if (!canPlay(i)) { msg = `미션 ${i + 1} 은 아직 잠겨 있습니다 (앞 미션을 끝내면 열림)`; msgT = 2; api.sfx("error"); return; } paused = false; loadMission(i, true); } },
@@ -2149,6 +2175,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (netRace) {   // 대전 중에는 다시 시작 · 멈춤이 없다
                         if (k === "b") { netLeave(); menu = true; menuSel = 2; keys = {}; loadRace(rc); api.sfx("click"); return; }
                         if (k === "Enter" && mode === "done" && doneT > 1) { netBack(); return; }
+                        if (k === " " && mode === "done") { if (doneT > 0.8 && !e.repeat) specNext(); return; }
                         if (["t", "g", "v", "p", "n", "Enter"].includes(k)) return;
                     }
                     if (k === "t") { gfx = !HQ; if (gfx && !HR) { gfx = false; msg = "이 PC 에서는 고화질을 쓸 수 없습니다"; msgT = 2.5; return; } setGfx(gfx); saveOpts(); api.sfx("click"); if (game === "race") loadRace(rc); else loadMission(mi, false); msg = HQ ? "그래픽: 고화질" : "그래픽: 픽셀"; msgT = 2.5; return; }

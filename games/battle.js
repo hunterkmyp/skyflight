@@ -41,13 +41,14 @@
             now,
             view() {
                 const m = tree.m || {}, P = tree.p || {}, players = [], T = now();
-                for (let i = 0; i < 4; i++) { const q = P[i]; if (q && q.u && (i === slot || T - (q.b || 0) < ALIVE)) players.push({ slot: i, name: String(q.n || "?").slice(0, 12), ship: q.s | 0, me: i === slot, r: Array.isArray(q.r) ? q.r : null, f: q.f || null }); }
+                for (let i = 0; i < 4; i++) { const q = P[i]; if (q && q.u && (i === slot || T - (q.b || 0) < ALIVE)) players.push({ slot: i, name: String(q.n || "?").slice(0, 12), ship: q.s | 0, me: i === slot, r: Array.isArray(q.r) ? q.r : null, f: q.f || null, w: q.w | 0 }); }
                 return { course: m.c | 0, rn: m.rn | 0, start: typeof m.go === "number" && m.go > 0 ? m.go + DELAY : 0, players, host: players.length ? players[0].slot === slot : false };
             },
             setCourse(c) { if (tree.m) tree.m.c = c; req("PATCH", `${code}/m`, { c }, true).catch(() => {}); },
             start() { const rn = ((tree.m && tree.m.rn) | 0) + 1; return req("PATCH", `${code}/m`, { go: SV, rn }).catch(() => {}); },
             send(a) { if (dead || busy > 2) return; busy++; req("PATCH", me, { r: a }, true).catch(() => {}).then(() => { busy--; }); },
             finish(rn, t) { req("PATCH", me, { f: { n: rn, t } }, true).catch(() => setTimeout(() => req("PATCH", me, { f: { n: rn, t } }, true).catch(() => {}), 1500)); },
+            win() { const w = (((tree.p || {})[slot] || {}).w | 0) + 1; req("PATCH", me, { w }, true).catch(() => {}); },
             leave() { if (dead) return; dead = true; clearInterval(hb); if (es) es.close(); window.removeEventListener("pagehide", room.leave); req("DELETE", me, undefined, false, true).catch(() => {}); },
         };
         es = new EventSource(`${DB}/rooms/${code}.json`);
