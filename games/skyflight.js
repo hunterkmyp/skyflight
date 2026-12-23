@@ -7,15 +7,6 @@
 (function () {
     let VW = 384; const VH = 307; let TREE_K = 1;   // VW 는 창 비율에 맞춰 start 에서 정한다 (384~560) · TREE_K 나무 양   // 논리 화면 (5:4 · 실제 1280×1024)
     const N = 320, CELL = 58, HALF = (N * CELL) / 2, LIMIT = HALF - 250, S = 2.4;   // 세계 18560×18560 · S: 가운데 지형 배치 배율
-    const TUNE = { bpm: 140, tracks: [
-        { wave: "square", vol: 0.12, gate: 0.6, notes: "A4:.5 A4:.5 C5:.5 A4:.5 D5:.5 A4:.5 E5:1 D5:.5 C5:.5 A4:1 G4:.5 A4:.5 C5:.5 A4:.5 D5:.5 E5:.5 G5:1 E5:.5 D5:.5 E5:2" },
-        { wave: "triangle", vol: 0.3, gate: 0.5, notes: "A2:.5 A2:.5 A3:.5 A2:.5 A2:.5 A3:.5 A2:.5 A3:.5 F2:.5 F2:.5 F3:.5 F2:.5 G2:.5 G2:.5 G3:.5 G2:.5 A2:.5 A2:.5 A3:.5 A2:.5 A2:.5 A3:.5 A2:.5 A3:.5 F2:.5 F2:.5 F3:.5 F2:.5 E2:.5 E2:.5 E3:.5 E2:.5" },
-        { wave: "noise", vol: 0.06, gate: 0.2, notes: "6000:.5 2500:.5 6000:.5 6000:.5 6000:.5 2500:.5 6000:.5 6000:.5 6000:.5 2500:.5 6000:.5 6000:.5 6000:.5 2500:.5 6000:.5 6000:.5 6000:.5 2500:.5 6000:.5 6000:.5 6000:.5 2500:.5 6000:.5 6000:.5 6000:.5 2500:.5 6000:.5 6000:.5 6000:.5 2500:.5 2500:.5 2500:.5" },
-    ] };
-    const TUNNEL_TUNE = { bpm: 160, tracks: [
-        { wave: "square", vol: 0.1, gate: 0.5, notes: "E4:.25 E5:.25 E4:.25 D5:.25 E4:.25 C5:.25 E4:.25 B4:.25 E4:.25 E5:.25 E4:.25 D5:.25 E4:.25 G5:.25 E4:.25 F#5:.25" },
-        { wave: "triangle", vol: 0.32, gate: 0.4, notes: "E2:.5 E2:.5 E3:.5 E2:.5 C2:.5 C2:.5 D2:.5 D2:.5" },
-    ] };
     const V = {
         add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
         sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -26,6 +17,170 @@
         norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
         lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t],
     };
+    // ================================================================ 소리 (18차) — 소리 파일 없이 코드로 만든다
+    //   배경음 6곡: 악보를 OfflineAudioContext 로 미리 한 번 구워(신스 · 드럼 · 울림) 이음매 없이 되풀이 → 달리는 동안 부담이 거의 없다
+    //   효과음: 표본을 직접 계산해 만들고, 난 곳의 거리 · 좌우에 맞춰 들려준다 · 엔진 · 바람 · 애프터버너는 속도를 따라 바뀐다
+    const SND = (() => {
+        const SR = 44100, TAU = Math.PI * 2, VOL = [0, 0.45, 0.75, 1], VNAME = ["끔", "작게", "보통", "크게"];
+        let ac = null, on = false, out, bMus, bFx, bEng, duck, rev, eng = null, wd = 0, lastStep = 0, idle = 0, slept = false, lis = null, want = "", cur = null, vm = 2, ve = 2, making = null, muteG;
+        const buf = {}, songs = new Map(), rnd = () => Math.random() * 2 - 1, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+        // ---- 표본 계산 도구
+        const SVF = (q = 0.7) => { let l = 0, b = 0; return (x, f, m) => { const g = Math.tan(Math.PI * clamp(f, 15, 16000) / SR), k = 1 / q, a = 1 / (1 + g * (g + k)), v3 = x - l, v1 = a * (b + g * v3), v2 = l + g * v1; b = 2 * v1 - b; l = 2 * v2 - l; return m === 1 ? v1 * k : m === 2 ? x - k * v1 - v2 : v2; }; };   // m: 0 저역 · 1 대역 · 2 고역
+        const OSC = () => { let p = 0; return (f, w) => { p += f / SR; p -= Math.floor(p); return w === 1 ? p * 2 - 1 : w === 2 ? (p < 0.5 ? 1 : -1) : Math.sin(p * TAU); }; };
+        const ex = (t, d) => Math.exp(-t / d), at = (t, a) => Math.min(1, t / a);
+        function mk(dur, make, peak = 0.9) { const n = Math.round(dur * SR), d = new Float32Array(n), f = make(); let m = 0; for (let i = 0; i < n; i++) { const t = i / SR, v = f(t, i); d[i] = v; } const fade = Math.min(n, 1200); for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(d[i])); if (m) for (let i = 0; i < n; i++) d[i] *= peak / m; return d; }
+        const bell = (fs, step, dec, bright = 0.3) => () => (t) => { let s = 0; fs.forEach((f, k) => { const u = t - k * step; if (u > 0) s += at(u, 0.003) * (Math.sin(TAU * f * u) * ex(u, dec) + bright * Math.sin(TAU * f * 2.001 * u) * ex(u, dec * 0.55) + bright * 0.5 * Math.sin(TAU * f * 3.99 * u) * ex(u, dec * 0.25)); }); return s; };
+        const boom = (len, body, sub, crack) => () => { const f1 = SVF(0.8), f2 = SVF(1.1), f3 = SVF(2), o = OSC(); let br = 0, pop = 0; return (t) => {
+            const w = rnd(); br = br * 0.97 + w * 0.13; if (Math.random() < 14 * ex(t, len * 0.35) / SR * (t > 0.08 ? 1 : 0)) pop = 1; pop *= 0.996;
+            const s = f1(w * 1.5 + br, 260 + body * ex(t, len * 0.11), 0) * (ex(t, len * 0.05) * 1.3 + ex(t, len * 0.15) * 0.75) + f2(br * 2, 110 + 500 * ex(t, len * 0.15), 0) * ex(t, len * 0.17) * 0.8 + o(sub * 0.5 + sub * 1.4 * ex(t, 0.06)) * ex(t, len * 0.085) * 0.8 + w * ex(t, 0.014) * crack + f3(w, 1900, 1) * pop * 0.45;
+            return Math.tanh(s * 1.7) * at(t, 0.0015); }; };
+        const zap = (f0, f1, d, sat, nz) => () => { const a = OSC(), b = OSC(), c = OSC(), f = SVF(0.9); return (t) => { const q = f1 + (f0 - f1) * ex(t, d * 0.28), s = a(q, 1) * 0.5 + b(q * 1.007, 1) * 0.5 + c(q * 0.5) * 0.9; return at(t, 0.0015) * (Math.tanh(f(s * sat, 700 + q * 3.2, 0)) * ex(t, d * 0.42) + rnd() * ex(t, 0.006) * nz + Math.sin(TAU * 95 * t) * ex(t, 0.035) * 0.55); }; };
+        const wind = (dur, f0, f1, q, sh) => () => { const f = SVF(q), g = SVF(0.7); return (t) => { const u = t / dur, w = rnd(); return (f(w, f0 + (f1 - f0) * u, 1) + g(w, 260, 0) * 0.5) * sh(u); }; };
+        const FX = {
+            laser: [0.2, zap(2300, 360, 0.2, 1.6, 0.35)], spread: [0.28, zap(1500, 170, 0.28, 2.6, 0.7)], eshot: [0.3, zap(900, 130, 0.3, 2.2, 0.2)], turret: [0.45, () => { const z = zap(520, 70, 0.4, 3, 1)(), b = boom(0.5, 2600, 70, 0.6)(); return (t) => z(t) * 0.6 + b(t) * 0.8; }],
+            plasma: [0.6, () => { const a = OSC(), b = OSC(), l = OSC(), f = SVF(2.4); return (t) => { const v = l(26 - t * 20), q = 210 - 110 * t; return Math.tanh(f(a(q, 1) + b(q * 1.5, 1) * 0.6 + rnd() * 0.25, 900 + 700 * v * ex(t, 0.3), 0) * 1.6) * at(t, 0.01) * ex(t, 0.17); }; }],
+            missile: [1.5, () => { const f = SVF(1), g = SVF(0.7), h = SVF(3); let b = 0; return (t) => { const w = rnd(); b = b * 0.98 + w * 0.15; return Math.tanh(1.5 * (f(w, 500 + 2600 * at(t, 0.12) * ex(t, 0.7), 1) + g(b * 3, 330, 0) + h(w, 3200 - 1500 * t, 1) * 0.25)) * at(t, 0.02) * ex(t, 0.42) + w * ex(t, 0.01) * 0.6; }; }],
+            boomS: [1.5, boom(1.5, 5200, 88, 0.9)], boomM: [2.3, boom(2.3, 4600, 70, 1)], boomL: [3.6, boom(3.8, 4000, 54, 1.1)],
+            tick: [0.14, () => { const f = SVF(2.2); return (t) => (Math.sin(TAU * 1480 * t) * ex(t, 0.02) + Math.sin(TAU * 2370 * t) * ex(t, 0.013) * 0.7 + f(rnd(), 3600, 1) * ex(t, 0.012) * 1.6 + Math.sin(TAU * 210 * t) * ex(t, 0.02) * 0.7) * at(t, 0.001); }],
+            hurt: [0.7, () => { const f = SVF(0.8), o = OSC(), m = [317, 742, 1163, 1891]; return (t) => { let r = 0; m.forEach((q, k) => { r += Math.sin(TAU * q * t) * ex(t, 0.13 / (1 + k * 0.5)); }); return Math.tanh(1.8 * (f(rnd(), 300 + 3800 * ex(t, 0.04), 0) * ex(t, 0.09) * 2 + o(62 + 130 * ex(t, 0.04)) * ex(t, 0.09) * 0.7 + r * 0.2)) * at(t, 0.001); }; }],
+            scrape: [0.4, () => { const f = SVF(3), g = SVF(3); return (t) => (f(rnd(), 2300 + 500 * Math.sin(t * 90), 1) + g(rnd(), 900, 1)) * at(t, 0.03) * (1 - t / 0.4); }],
+            ring: [1.0, () => { const b = bell([880, 1318.5], 0.055, 0.24, 0.25)(), w = wind(1, 900, 4200, 1.2, (u) => Math.sin(Math.PI * Math.min(1, u * 2.4)) * (u < 0.42 ? 1 : 0))(); return (t) => b(t) + w(t) * 0.5; }],
+            goal: [1.5, bell([587.33, 739.99, 880, 1174.66], 0.085, 0.34, 0.22)], lap: [1.6, bell([659.26, 987.77, 1318.5], 0.1, 0.4, 0.25)], item: [0.6, () => { const b = bell([1046.5, 1568], 0.05, 0.15, 0.2)(), o = OSC(); return (t) => b(t) + o(300 + 1500 * t) * 0.3 * ex(t, 0.12); }],
+            pass: [0.9, () => { const w = wind(0.9, 700, 3000, 0.9, (u) => Math.sin(Math.PI * Math.sqrt(u)))(), b = bell([783.99, 1174.66], 0.07, 0.2, 0.2)(); return (t) => w(t) * 1.3 + b(t) * 0.55; }],
+            roll: [0.8, wind(0.8, 350, 1900, 1.1, (u) => Math.pow(Math.sin(Math.PI * u), 1.3))], gate: [1.8, () => { const w = wind(1.8, 2600, 130, 1, (u) => Math.sin(Math.PI * Math.pow(u, 0.6)))(), o = OSC(); return (t) => w(t) + o(140 - 45 * t) * 0.3 * at(t, 0.05) * ex(t, 0.6); }],
+            nav: [0.07, () => (t) => (Math.sin(TAU * 1250 * t) * ex(t, 0.011) + rnd() * ex(t, 0.002) * 0.4) * at(t, 0.001)], ok: [0.5, bell([523.25, 783.99], 0.06, 0.13, 0.15)], no: [0.26, () => { const f = SVF(0.8), a = OSC(), b = OSC(); return (t) => f(a(t < 0.1 ? 208 : 156, 2) + b(t < 0.1 ? 209.5 : 157, 2), 720, 0) * at(t % 0.1 + (t > 0.2 ? 1 : 0), 0.006) * ex(t, 0.14); }],
+            beep: [0.32, () => (t) => (Math.sin(TAU * 659.26 * t) + 0.25 * Math.sin(TAU * 1318.5 * t)) * at(t, 0.004) * (t < 0.14 ? 1 : ex(t - 0.14, 0.03))], go: [1.1, () => { const b = OSC(), c = OSC(), d = OSC(), f = SVF(0.8); return (t) => f(b(1318.5) + c(1318.5 * 1.004, 1) * 0.4 + d(659.26, 1) * 0.4, 3800, 0) * at(t, 0.004) * (t < 0.45 ? 1 : ex(t - 0.45, 0.13)); }],
+            warn: [0.62, () => { const o = OSC(), f = SVF(0.8); return (t) => { const u = t % 0.31; return f(o(u < 0.15 ? 932 : 740, 2), 2100, 0) * at(u, 0.004) * at(0.31 - u, 0.02); }; }],
+            boss: [2.6, () => { const a = OSC(), b = OSC(), c = OSC(), f = SVF(1.4); return (t) => { const q = 58.27 * (1 + 0.02 * Math.sin(t * 5)); return Math.tanh(2 * f(a(q, 1) + b(q * 1.008, 1) + c(q * 1.498, 1) * 0.7, 180 + 1500 * Math.sin(Math.PI * Math.min(1, t / 2.2)), 0)) * at(t, 0.05) * at(2.6 - t, 0.9); }; }],
+            win: [3.4, () => { const V2 = [[0, 0.16, [392, 493.88, 587.33]], [0.17, 0.16, [392, 493.88, 587.33]], [0.34, 0.3, [523.25, 659.26, 783.99]], [0.68, 2.6, [587.33, 739.99, 880, 1174.66, 293.66]]].flatMap(([s, d, fs]) => fs.map((q) => ({ s, d, q, a: OSC(), b: OSC(), f: SVF(0.9) }))); return (t) => { let s = 0; for (const v of V2) { const u = t - v.s; if (u < 0 || u > v.d + 0.12) continue; const e = at(u, 0.012) * (u < v.d ? 0.55 + 0.45 * ex(u, 0.25) : ex(u - v.d, 0.03)) * (v.d > 1 ? ex(u, 1.1) : 1); s += v.f(v.a(v.q * 0.998, 1) + v.b(v.q * 1.003, 1), 700 + 3600 * ex(u, 0.3), 0) * e; } return Math.tanh(s * 0.32); }; }],
+        };
+        // 끝과 처음이 이어지는 반복음 (엔진 · 바람)
+        function loopOf(dur, make) { const n = Math.round(dur * SR), x = Math.round(0.4 * SR), f = make(), d = new Float32Array(n), a = new Float32Array(n + x); let m = 0; for (let i = 0; i < n + x; i++) a[i] = f(i / SR, i); for (let i = 0; i < n; i++) { d[i] = i < x ? a[i] * Math.sqrt(i / x) + a[n + i] * Math.sqrt(1 - i / x) : a[i]; m = Math.max(m, Math.abs(d[i])); } for (let i = 0; i < n; i++) d[i] *= 0.9 / m; return d; }
+        const LP = {
+            rumble: () => loopOf(4, () => { let b = 0; const f = SVF(0.8), g = SVF(1.5); return () => { const w = rnd(); b = b * 0.992 + w * 0.1; return f(b, 420, 0) + g(w, 190, 1) * 0.5; }; }),
+            hiss: () => loopOf(4, () => { const f = SVF(0.6); return () => { const w = rnd(); return f(w, 2600, 0); }; }),
+            burn: () => loopOf(4, () => { const f = SVF(0.9), l = SVF(0.7); let b = 0; return () => { const w = rnd(); b = b * 0.97 + w * 0.2; const am = 0.65 + 2.2 * l(rnd(), 34, 0); return Math.tanh(f(b * 2 + w * 0.4, 1250, 0) * am * 2.4); }; }),
+            turb: () => { const n = SR * 2, d = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i / SR; let s = 0; for (const [h, a] of [[1, 1], [2, 0.6], [3, 0.45], [4, 0.2], [5, 0.22], [7, 0.12], [9, 0.07]]) s += a * (Math.sin(TAU * 96 * h * t + h) + 0.7 * Math.sin(TAU * (96 * h + 0.5 * h) * t)); s += 0.16 * Math.sin(TAU * 1152 * t) + 0.12 * Math.sin(TAU * 1160.5 * t) + 0.05 * Math.sin(TAU * 1728 * t); d[i] = s * 0.2; } return d; },
+        };
+        const toBuf = (d) => { const b = ac.createBuffer(1, d.length, SR); b.getChannelData(0).set(d); return b; };
+        function impulse(ctx, dur, dec) { const n = Math.round(dur * SR), b = ctx.createBuffer(2, n, SR); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const t = i / SR, k = 0.25 + 0.6 * t / dur; l = l * k + rnd() * (1 - k); d[i] = l * Math.exp(-t / dec) * Math.min(1, t / 0.012); } } return b; }
+        // ---- 악보: 화음(마디) · 가락(음:박) · 편곡(4마디마다 쓰는 악기)  b 저음 · p 화음 · a 분산화음 · l 가락 · h 가락 화음 · k 드럼 · f 채우기
+        const SONG = {
+            menu: { bpm: 84, ch: "Dm9 Bbmaj F Cadd Dm9 Bbmaj Gm Aadd", form: ["pa", "pab", "pabl", "pabl"], dr: 0, lead: "A4:2 C5:1 D5:1 | F5:3 E5:1 | C5:2 A4:1 C5:1 | E5:2 D5:1 C5:1 | D5:3 A4:1 | D5:1 F5:1 A5:2 | G5:1.5 F5:.5 D5:2 | E5:3 -:1", soft: 1 },
+            fly1: { bpm: 122, ch: "Am F C G Am F C G F G Am C F G E E", form: ["bak", "bakl", "bakpl", "bakplf", "bakplh", "pa", "bakplh", "bakplhf"], bars: [0, 0, 4, 8, 12, 0, 0, 8], dr: 1,
+                lead: "E5:1.5 D5:.5 C5:1 A4:1 | C5:1.5 A4:.5 F4:1 A4:1 | G4:1.5 C5:.5 E5:1 D5:1 | B4:3 D5:1 | E5:1.5 G5:.5 E5:1 C5:1 | A5:1.5 G5:.5 F5:1 C5:1 | E5:1 G5:1 C5:1 E5:1 | D5:3 -:1 | A5:1.5 G5:.5 F5:1 C5:1 | B4:1 D5:1 G5:2 | E5:1.5 D5:.5 C5:1 E5:1 | G5:3 E5:1 | F5:1 E5:1 C5:1 A4:1 | B4:1 C5:1 D5:2 | E5:2 G#5:2 | B5:3 -:1" },
+            fly2: { bpm: 114, ch: "Dm Bb Gm A Dm C Bb A Bb C Dm F Bb C A A", form: ["pak", "bakl", "bakpl", "bakplf", "bakplh", "pab", "bakplh", "bakplhf"], bars: [0, 0, 4, 8, 12, 0, 4, 8], dr: 1,
+                lead: "D5:1 F5:1 A5:2 | G5:1 F5:1 D5:2 | Bb4:1 D5:1 G5:1 F5:1 | E5:3 C#5:1 | D5:1 F5:1 A5:1 C6:1 | G5:2 E5:1 C5:1 | D5:1.5 F5:.5 D5:2 | C#5:1 E5:1 A4:2 | D5:1.5 F5:.5 Bb5:2 | G5:1.5 E5:.5 C5:2 | F5:1.5 E5:.5 D5:1 A4:1 | C5:3 A4:1 | Bb4:1 D5:1 F5:2 | E5:1 G5:1 C6:2 | A5:3 G5:1 | E5:2 C#5:2" },
+            race1: { bpm: 150, ch: "Em C G D Em C Am B C D Em G C D B B", form: ["bk", "bakl", "bakpl", "bakplf", "bakplhf", "ab", "bakplh", "bakplh", "bakplhf", "bakf"], bars: [0, 0, 4, 8, 12, 0, 0, 4, 8, 12], dr: 2,
+                lead: "B4:.5 E5:.5 G5:1 F#5:.5 E5:.5 B4:1 | C5:.5 E5:.5 G5:1 E5:2 | D5:.5 G5:.5 B5:1 A5:.5 G5:.5 D5:1 | F#5:1.5 A5:.5 F#5:2 | B5:1 G5:.5 E5:.5 G5:1 B5:1 | C6:1 B5:.5 G5:.5 E5:2 | A5:1 E5:.5 C5:.5 E5:1 A5:1 | F#5:1 D#5:1 B4:2 | G5:1.5 E5:.5 C5:1 E5:1 | F#5:1.5 D5:.5 A4:1 D5:1 | E5:.5 F#5:.5 G5:1 B5:2 | D6:1.5 B5:.5 G5:2 | E5:1 G5:1 C6:2 | A5:1 F#5:1 D5:2 | D#5:1 F#5:1 B5:2 | B5:1 A5:.5 F#5:.5 D#5:2" },
+            race2: { bpm: 144, ch: "Bm A G F# Bm A G A Em F# Bm G Em A D F#", form: ["ak", "bakl", "bakpl", "bakplf", "bakplhf", "pa", "bakplh", "bakplh", "bakplhf", "bakf"], bars: [0, 0, 4, 8, 12, 0, 0, 4, 8, 12], dr: 2,
+                lead: "F#5:1 B5:1.5 A5:.5 F#5:1 | E5:1 A5:1.5 F#5:.5 E5:1 | D5:1 G5:1.5 F#5:.5 D5:1 | C#5:1 F#5:1 A#4:2 | F#5:.5 F#5:.5 B5:1 C#6:1 D6:1 | C#6:1.5 A5:.5 E5:2 | B5:1.5 G5:.5 D5:2 | E5:1 C#5:1 A4:2 | G5:1.5 E5:.5 B4:2 | A#4:1 C#5:1 F#5:2 | D5:1.5 F#5:.5 B5:2 | B5:1 G5:1 D5:2 | E5:1 G5:1 B5:2 | C#6:1 A5:1 E5:2 | F#5:1 A5:1 D6:2 | C#6:2 A#5:2" },
+            tunnel: { bpm: 138, ch: "Em Em F F Em Em Dm F", form: ["bk", "bakp", "bakpf", "bakp"], dr: 3, lead: "", dark: 1 },
+            boss: { bpm: 152, ch: "Cm Cm Ab G Cm Cm Fm G Ab Bb Cm Cm Ab Bb G G", form: ["bkp", "bakl", "bakplf", "bakplh", "bakplhf", "bkp"], bars: [0, 0, 4, 8, 12, 4], dr: 2, dark: 1,
+                lead: "C5:1.5 Eb5:.5 D5:1 C5:1 | G5:2 F#5:1 G5:1 | Ab5:1.5 G5:.5 Eb5:2 | D5:1 F5:1 B4:2 | C5:1.5 Eb5:.5 G5:1 C6:1 | B5:2 C6:1 G5:1 | Ab5:1 F5:1 C5:1 F5:1 | G5:3 -:1 | C6:1.5 Bb5:.5 Ab5:2 | D6:1.5 C6:.5 Bb5:2 | Eb6:1 D6:1 C6:1 G5:1 | C6:3 -:1 | Ab5:1 C6:1 Eb6:2 | D6:1 Bb5:1 F5:2 | G5:1 B5:1 D6:2 | B5:2 G5:2" },
+        };
+        const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+        const midi = (s) => { const m = /^([A-G])(#|b)?(\d)$/.exec(s); return SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] ? -1 : 0) + (Number(m[3]) + 1) * 12; };
+        const chord = (s) => { const m = /^([A-G])(#|b)?(.*)$/.exec(s), r = SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] ? -1 : 0), min = m[3].startsWith("m") && !m[3].startsWith("maj"), t = min ? 3 : 4; return { r, n: [0, t, 7].concat(m[3] === "m9" ? [14] : m[3] === "maj" ? [11] : m[3] === "add" ? [14] : []) }; };
+        const HZ = (m) => 440 * Math.pow(2, (m - 69) / 12);
+        async function bake(name, key) {   // 곡 하나를 굽는다: 같은 음은 한 번만 계산해 되쓰고, 조금씩 나눠 계산해 게임이 끊기지 않게 한다
+            const S = SONG[name], spb = 60 / S.bpm, bar = spb * 4, form = S.form, L = form.length * 4 * bar, n = Math.round(L * SR), N = n + Math.round(2.5 * SR), my = ac;
+            const mixL = new Float32Array(N), mixR = new Float32Array(N), sRev = new Float32Array(N), sDly = new Float32Array(N), memo = new Map(); let tk = performance.now();
+            let slice = 4; const rest = async () => { const w0 = performance.now(); if (w0 - tk > slice) { await new Promise((q) => setTimeout(q, 0)); tk = performance.now(); slice = slice * 0.7 + 0.3 * clamp((tk - w0) * 0.4, 4, 40);   // 화면이 느린 기기에서는 한 번에 조금 더 많이 계산한다
+                if (ac !== my) throw new Error("멈춤"); } };
+            const note = (id, dur, make) => { let d = memo.get(id); if (!d) { d = new Float32Array(Math.round(dur * SR)); const f = make(); for (let i = 0; i < d.length; i++) d[i] = f(i / SR, i); memo.set(id, d); } return d; };
+            const saw = () => { let p = Math.random(); return (f) => { const w = f / SR; p += w; if (p >= 1) p -= 1; let v = 2 * p - 1; if (p < w) { const u = p / w; v -= u + u - u * u - 1; } else if (p > 1 - w) { const u = (p - 1) / w; v -= u * u + u + u + 1; } return v; }; };   // 거친 겹침 소리(에일리어싱)를 줄인 톱니파
+            const sqr = () => { let p = Math.random(), y = 0; return (f) => { p += f / SR; if (p >= 1) p -= 1; y += ((p < 0.5 ? 1 : -1) - y) * 0.55; return y; }; };
+            const LPF = (q) => { let l = 0, b = 0, a1 = 0, a2 = 0, a3 = 0, i = 0; const k = 1 / q; return (x, f) => { if ((i++ & 15) === 0) { const g = Math.tan(Math.PI * Math.min(f, 16000) / SR); a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2; } const v3 = x - l, v1 = a1 * b + a2 * v3, v2 = l + a2 * b + a3 * v3; b = 2 * v1 - b; l = 2 * v2 - l; return v2; }; };
+            const CT = (c) => Math.pow(2, c / 1200), beatN = spb * SR;
+            // 섞기: d 표본 · t0 시각 · v 크기 · pan · rv 울림 · dy 메아리 · pump 킥에 맞춰 눌림 · rate 빠르기
+            function add(d, t0, v, pan = 0, rv = 0, dy = 0, pump = false, rate = 1) { const s = Math.round(t0 * SR), a = (pan + 1) * Math.PI / 4, l = Math.cos(a) * 1.3 * v, r = Math.sin(a) * 1.3 * v, m = Math.min(N - s, Math.floor((d.length - 1) / rate)); for (let i = 0; i < m; i++) { let x; if (rate === 1) x = d[i]; else { const q = i * rate, j = q | 0; x = d[j] + (d[j + 1] - d[j]) * (q - j); } if (pump) { const u = ((s + i) % beatN) / beatN; if (u < 0.62) x *= 0.42 + 0.935 * u; } mixL[s + i] += x * l; mixR[s + i] += x * r; if (rv) sRev[s + i] += x * v * rv; if (dy) sDly[s + i] += x * v * dy; } }
+            const kick = mk(0.36, () => { const o = OSC(); return (t) => Math.tanh(1.7 * o(47 + 150 * ex(t, 0.022) + 60 * ex(t, 0.006))) * ex(t, 0.12) + rnd() * ex(t, 0.003) * 0.3; });
+            const snare = mk(0.34, () => { const f = SVF(0.7), g = SVF(0.9), o = OSC(); return (t) => g(f(rnd(), 1100, 2), 8500, 0) * ex(t, 0.075) + o(185 + 70 * ex(t, 0.02)) * ex(t, 0.055) * 0.75; });
+            const hat = mk(0.07, () => { const f = SVF(0.9); return (t) => f(rnd(), 7800, 2) * ex(t, 0.016); }), ohat = mk(0.3, () => { const f = SVF(0.9); return (t) => f(rnd(), 7200, 2) * ex(t, 0.085); }); await rest();
+            const crash = mk(1.6, () => { const f = SVF(0.7); return (t) => f(rnd(), 4800, 2) * ex(t, 0.5); }), tom = mk(0.4, () => { const o = OSC(); return (t) => o(92 + 70 * ex(t, 0.05)) * ex(t, 0.12) + rnd() * ex(t, 0.006) * 0.3; }); await rest();
+            const bassN = (m, d) => note(`b${m}:${d.toFixed(3)}`, d, () => { const f = HZ(m), a = saw(), b = sqr(), l = LPF(1.4), top = S.dark ? 1500 : 1150; return (t) => (l(a(f * 0.997) + b(f * 1.003) * 0.5, top * Math.pow(190 / top, Math.min(1, t / (d * 0.85)))) + 0.32 * Math.sin(TAU * f * t)) * at(t, 0.004) * clamp((d * 0.9 - t) / 0.03, 0, 1); });
+            const subN = (m) => note(`s${m}`, bar, () => { const f = HZ(m); return (t) => (Math.sin(TAU * f * t) + 0.35 * Math.sin(TAU * f * 2 * t) * ex(t, 1.4) + 0.12 * Math.sin(TAU * f * 3 * t) * ex(t, 1)) * at(t, 0.05) * clamp((bar * 0.95 - t) / 0.4, 0, 1); });
+            const padN = (m, k) => note(`p${m}:${k}`, bar + 0.02, () => { const f = HZ(m), a = saw(), b = saw(), c = saw(), l = LPF(0.8), A = S.soft ? 0.5 : 0.09, R = S.soft ? 0.5 : 0.12, F = S.soft ? 1500 : 2600; return (t) => l(a(f * CT(-9 - k)) + b(f * CT(8 + k)) + 0.35 * c(f * 2 * CT(2)), F * (0.8 + 0.35 * Math.sin(Math.PI * t / bar))) * at(t, A) * clamp((bar + 0.01 - t) / R, 0, 1) * 0.5; });
+            const arpN = (m) => note(`a${m}`, S.soft ? 0.7 : 0.24, () => { const f = HZ(m); if (S.soft) return (t) => (Math.sin(TAU * f * t) + 0.22 * Math.sin(TAU * f * 2 * t) * ex(t, 0.12) + 0.1 * Math.sin(TAU * f * 4 * t) * ex(t, 0.05)) * at(t, 0.004) * ex(t, 0.15); const a = saw(), b = sqr(), l = LPF(1); return (t) => l(a(f) + 0.4 * b(f * CT(6)), 1300 + 4200 * ex(t, 0.05)) * at(t, 0.003) * ex(t, 0.055); });
+            const leadN = (m, d) => note(`l${m}:${d.toFixed(3)}`, d + (S.soft ? 0.26 : 0.05), () => { const f = HZ(m), a = saw(), b = saw(), c = sqr(), l = LPF(0.8); let ph = 0; return (t) => { const vb = CT(7 * Math.sin(TAU * 5.3 * t) * clamp((t - 0.18) / 0.25, 0, 1)), e = Math.min(1, t / (S.soft ? 0.06 : 0.012)) * (0.62 + 0.38 * ex(t, 0.14)) * clamp((d + (S.soft ? 0.25 : 0.03) - t) / (S.soft ? 0.4 : 0.06), 0, 1); if (S.soft) { ph += f * vb / SR; return (Math.sin(TAU * ph) + 0.18 * Math.sin(TAU * 3 * ph) + 0.12 * Math.sin(TAU * 2 * ph)) * e; } return l(a(f * vb * CT(-7)) + b(f * vb * CT(7)) + 0.4 * c(f * vb), 2400 + 4200 * ex(t, 0.35)) * e * 0.8; }; });
+            const chs = S.ch.split(" ").map(chord), lead = S.lead ? S.lead.split("|").map((b) => b.trim().split(/\s+/).map((x) => { const [q, l] = x.split(":"); return { n: q, l: Number(l || 0) }; })) : [];
+            for (let si = 0; si < form.length; si++) for (let b = 0; b < 4; b++) {
+                const has = (c) => form[si].includes(c), t0 = (si * 4 + b) * bar, ci = (S.bars ? S.bars[si] : si * 4) + b, c = chs[ci % chs.length], pc = ((c.r + key) % 12 + 12) % 12, low = pc > 7 ? 24 + pc : 36 + pc, fillB = has("f") && b === 3, pu = has("k") && (S.dr === 1 || S.dr === 2);
+                if (has("k")) {
+                    if (b === 0 && si % 2 === 0) add(crash, t0, 0.17, 0.3, 0.2);
+                    const K = S.dr === 0 ? [] : S.dr === 3 ? [0, 1.5, 2, 3.5] : [0, 1, 2, 3], Sn = S.dr === 3 ? [2] : [1, 3];
+                    for (const q of K) add(kick, t0 + q * spb, 0.52); if (S.dr === 2 && b % 2) add(kick, t0 + 2.5 * spb, 0.36);
+                    for (const q of Sn) if (!(fillB && q === 3)) add(snare, t0 + q * spb, 0.5, 0, 0.35);
+                    for (let i = 0; i < 16; i++) { const h = 0.9 + 0.2 * Math.random(); if (S.dr !== 2 && i % 2) { if (S.dr === 1) add(hat, t0 + i * spb / 4, 0.045 * h, 0.25); continue; } if (i % 4 === 2) add(ohat, t0 + i * spb / 4, 0.13 * h, -0.2); else add(hat, t0 + i * spb / 4, (i % 4 ? 0.07 : 0.11) * h, i % 2 ? 0.3 : 0.15); }
+                    if (fillB) for (let i = 0; i < 6; i++) add(i < 2 ? snare : tom, t0 + (2.5 + i * 0.25) * spb, 0.3 + i * 0.05, -0.5 + i * 0.2, 0.25, 0, false, 1.5 - i * 0.13);
+                } await rest();
+                if (has("b")) { if (S.soft) add(subN(low), t0, 0.13); else { const st = S.dr === 1 ? 8 : 16, d = bar / st; for (let i = 0; i < st; i++) { if (st === 16 && i % 4 === 0 && has("k")) continue; const oct = (st === 8 ? i % 4 === 3 : i % 8 === 6) ? 12 : 0; add(bassN(low + oct + (S.dark && i % 16 === 14 ? 1 : 0), d), t0 + i * d, i % 2 ? 0.17 : 0.23, 0, 0, 0, pu); } } } await rest();
+                const pm = c.n.map((q) => { let m = 48 + pc + q; while (m > 67) m -= 12; return m; });
+                if (has("p")) for (let i = 0; i < pm.length; i++) { add(padN(pm[i], 0), t0, 0.1, i % 2 ? 0.95 : -0.95, 0.8, 0, pu); add(padN(pm[i], 3), t0, 0.09, i % 2 ? -0.95 : 0.95, 0, 0, pu); await rest(); }
+                if (has("a")) { const st = S.soft ? 8 : 16, d = bar / st, up = [...pm, ...pm.map((m) => m + 12)].sort((x, y) => x - y), pat = S.soft ? [0, 2, 4, 3, 5, 3, 2, 1] : S.dark ? [0, 0, 3, 0, 1, 0, 4, 0] : [0, 2, 4, 5, 3, 4, 2, 1]; for (let i = 0; i < st; i++) add(arpN(up[pat[i % 8] % up.length] + 12), t0 + i * d, (S.soft ? 0.2 : 0.2) * (i % 4 ? 0.75 : 1), i % 2 ? 0.7 : -0.7, 0.4, 0.5, pu); } await rest();
+                if (has("l") && lead.length) { let q = 0; for (const x of lead[ci % lead.length]) { const d = x.l * spb, t = t0 + q * spb; q += x.l; if (x.n === "-" || !d) continue; const m = midi(x.n) + key; add(leadN(m, d), t, S.soft ? 0.2 : 0.17, 0, 0.45, 0.35); if (has("h")) { const cs = c.n.slice(0, 3).map((y) => (c.r + key + y + 120) % 12); let h = m - 3; while (!cs.includes((h + 120) % 12)) h--; add(leadN(h, d), t, 0.09, 0.5, 0.45, 0.25); } await rest(); } }
+            }
+            // 울림 · 메아리 · 눌러 다지기만 오디오 처리기에 맡긴다
+            const oc = new OfflineAudioContext(2, N, SR), G = (v, to) => { const g = oc.createGain(); g.gain.value = v; g.connect(to); return g; }, P = (p, to) => { const q = oc.createStereoPanner(); q.pan.value = p; q.connect(to); return q; }, play = (chs2, to) => { const bf = oc.createBuffer(chs2.length, N, SR); chs2.forEach((d, i) => bf.getChannelData(i).set(d)); const s = oc.createBufferSource(); s.buffer = bf; s.connect(to); s.start(); };
+            const comp = oc.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.006; comp.release.value = 0.16; const air = oc.createBiquadFilter(), lowS = oc.createBiquadFilter(); air.type = "highshelf"; air.frequency.value = 2600; air.gain.value = 5; lowS.type = "highpass"; lowS.frequency.value = 38; comp.connect(air); air.connect(lowS); lowS.connect(oc.destination);
+            const cv = oc.createConvolver(), hp = oc.createBiquadFilter(); cv.buffer = impulse(oc, 2.2, 0.5); hp.type = "highpass"; hp.frequency.value = 240; hp.connect(cv); cv.connect(G(S.soft ? 1.3 : 0.9, comp)); await rest();
+            const dl = oc.createDelay(2), dr = oc.createDelay(2); dl.delayTime.value = spb * 0.75; dr.delayTime.value = spb * 0.5; dl.connect(dr); dr.connect(G(0.36, dl)); dl.connect(P(-0.65, comp)); dr.connect(P(0.65, comp));
+            play([mixL, mixR], comp); await rest(); play([sRev], hp); play([sDly], dl); await rest();
+            const R = await oc.startRendering(), res = my.createBuffer(2, n, SR); let e = 0; tk = performance.now();
+            for (let c = 0; c < 2; c++) { const s = R.getChannelData(c), d = res.getChannelData(c); d.set(s.subarray(0, n)); for (let i = n; i < s.length; i++) d[i - n] += s[i]; for (let i = 0; i < n; i += 97) e += d[i] * d[i]; await rest(); }
+            const k = 0.13 / (Math.sqrt(e / (2 * n / 97)) || 1); for (let c = 0; c < 2; c++) { const d = res.getChannelData(c); for (let i = 0; i < n; i++) { const x = d[i] * k; d[i] = Math.abs(x) < 0.6 ? x : Math.sign(x) * (0.6 + 0.35 * Math.tanh((Math.abs(x) - 0.6) / 0.35)); if ((i & 262143) === 0) await rest(); } }
+            return res;
+        }
+        function get(id) { if (!songs.has(id)) { const [n, k] = id.split(":"); while (songs.size > 2) { const old = [...songs.keys()].find((q) => q !== want && !(cur && cur.id === q) && q !== "menu:0"); if (!old) break; songs.delete(old); } const p = (making || Promise.resolve()).then(() => bake(n, Number(k))); making = p.catch(() => {}); songs.set(id, p); } return songs.get(id); }   // 한 번에 한 곡씩만 굽고 3곡까지만 기억
+        function fadeCur(s) { if (!cur) return; const q = cur, n = ac.currentTime; q.g.gain.cancelScheduledValues(n); q.g.gain.setTargetAtTime(0, n, s / 3); q.src.stop(n + s * 2); cur = null; }
+        function music(id, fade = 0.9) {
+            if (!on || id === want) return; want = id; if (!id) { fadeCur(fade); return; }   // 다음 곡이 준비될 때까지 지금 곡을 이어 간다
+            get(id).then((b) => { if (!on || want !== id || (cur && cur.id === id)) return; fadeCur(fade); const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = b; src.loop = true; const n = ac.currentTime + 0.05; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(1, n + (id[0] === "m" ? 1.5 : 0.08)); src.connect(g); g.connect(duck); src.start(n); cur = { id, src, g }; }).catch((e) => console.warn("배경음 준비 실패", e));
+        }
+        // ---- 효과음 내기  o: { v 크기, r 빠르기, p 난 곳, w 울림 }
+        const last = {};
+        function fx(name, o = {}) {
+            if (!on || !buf[name] || ac.state !== "running") return; const n = ac.currentTime; if (n - (last[name] || -1) < (o.gap || 0.03)) return; last[name] = n;
+            let v = o.v === undefined ? 0.5 : o.v, pn = 0, cut = 0, dly = 0, send = o.w || 0;
+            if (o.p && lis) { const d = V.sub(o.p, lis.p), l = V.len(d); v *= Math.min(1.1, 1 / (1 + Math.max(0, l - 60) / 230)); if (v < 0.012) return; pn = clamp(V.dot(d, lis.r) / Math.max(l, 30), -0.85, 0.85); cut = 17000 / (1 + l / 170); dly = Math.min(0.35, l / 1600); send *= 1 + Math.min(1.5, l / 400); }
+            const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[name]; s.playbackRate.value = (o.r || 1) * (1 + (o.j === undefined ? 0.04 : o.j) * rnd()); g.gain.value = v; let h = s;
+            if (cut) { const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = Math.max(400, cut); h.connect(f); h = f; } h.connect(g); let e = g; if (pn) { const q = ac.createStereoPanner(); q.pan.value = pn; g.connect(q); e = q; } e.connect(bFx); if (send) { const w = ac.createGain(); w.gain.value = send; e.connect(w); w.connect(rev); }
+            s.start(n + dly); if (o.duck) { duck.gain.cancelScheduledValues(n); duck.gain.setTargetAtTime(1 - o.duck, n + dly, 0.02); duck.gain.setTargetAtTime(1, n + dly + 0.25, 0.35); }
+        }
+        // ---- 엔진 · 바람 · 옆을 지나는 기체
+        function engine() {
+            const src = (b, to) => { const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.connect(to); s.start(); return s; }, G = (to) => { const g = ac.createGain(); g.gain.value = 0; g.connect(to); return g; }, F = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+            const hull = F("lowpass", 6000, 0.5, bEng), gr = G(hull), gt = G(hull), gb = G(hull), gw = G(bEng), wf = F("bandpass", 700, 0.6, gw), np = ac.createStereoPanner(); np.connect(bEng); const gn = G(np), nf = F("lowpass", 2400, 0.7, gn);
+            eng = { hull, gr, gt, gb, gw, wf, np, gn, r: src(buf.rumble, gr), tb: src(buf.turb, gt), b: src(buf.burn, gb), w: src(buf.hiss, wf), n1: src(buf.turb, nf), n2: src(buf.hiss, nf) };
+        }
+        let lastD = 0, lowT = 0;
+        function step(q, dt) {   // 매 프레임: q { live, p, F, v 속도, base 순항 속도, burn, alt, cam, near:[{p}], shield, song, tint 기체 }
+            if (!on) return; lastStep = performance.now(); idle = 0; if (slept) { slept = false; ac.resume(); }
+            const n = ac.currentTime, set = (a, x, k = 0.08) => a.setTargetAtTime(x, n, k), mu = Chip.isMuted() ? 0 : 1; if (muteG !== mu) { muteG = mu; set(out.gain, mu, 0.03); }
+            lis = { p: q.p, r: q.F ? q.F.r0 || q.F.r : [1, 0, 0] }; music(q.song); if (!eng) return;
+            const k = q.live ? 1 : 0, x = clamp(q.v / q.base, 0, 2.2), in1 = q.cam === 1; set(eng.hull.frequency, in1 ? 1300 : q.tun ? 3200 : 6500, 0.15);
+            set(eng.gr.gain, k * (0.2 + 0.14 * x)); set(eng.r.playbackRate, 0.75 + 0.35 * x); set(eng.gt.gain, k * (0.045 + 0.05 * x)); set(eng.tb.playbackRate, (0.5 + 0.55 * x) * q.pitch, 0.18);
+            set(eng.gb.gain, k * (q.burn ? 0.42 : 0), q.burn ? 0.05 : 0.16); set(eng.b.playbackRate, 0.85 + 0.2 * x); const low = q.alt < 40 ? 1 - q.alt / 40 : 0;
+            set(eng.gw.gain, k * (0.05 + 0.13 * x * x + 0.16 * low) * (in1 ? 0.55 : 1)); set(eng.wf.frequency, 350 + 620 * x + 500 * low);
+            let b = null, bd = 260; for (const r of q.near || []) { const d = V.len(V.sub(r, q.p)); if (d < bd) { bd = d; b = r; } }
+            if (b && k && dt > 0) { const a = clamp((lastD - bd) / dt / 900, -0.22, 0.22), d = V.sub(b, q.p); lastD = bd; const c = 1 - bd / 260; set(eng.gn.gain, 0.3 * c * c, 0.06); set(eng.np.pan, clamp(V.dot(d, lis.r) / Math.max(bd, 20), -0.9, 0.9), 0.05); set(eng.n1.playbackRate, 1.25 * (1 + a), 0.08); set(eng.n2.playbackRate, 0.8 * (1 + a), 0.08); } else { lastD = 260; set(eng.gn.gain, 0, 0.1); }
+            if (k && q.shield < 30) { lowT -= dt; if (lowT <= 0) { lowT = 2.4; fx("warn", { v: 0.14, j: 0 }); } } else lowT = 0;
+        }
+        const wake = () => { if (on && ac.state === "suspended" && !slept) ac.resume(); };
+        function vols() { if (!ac) return; const n = ac.currentTime; bMus.gain.setTargetAtTime(VOL[vm] * 0.62, n, 0.04); for (const [g, k] of [[bFx, 1], [bEng, 0.62]]) g.gain.setTargetAtTime(VOL[ve] * k, n, 0.04); }
+        function start(o) {
+            vm = o.vm; ve = o.ve; if (on) return; try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); } catch { return; } on = true; want = ""; cur = null; slept = false; muteG = -1; lastStep = performance.now();
+            const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; }, lim = ac.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.14; lim.connect(G(0.85, ac.destination));
+            out = G(0, lim); bMus = G(0, out); duck = G(1, bMus); bFx = G(0, out); bEng = G(0, out); rev = ac.createConvolver(); rev.buffer = impulse(ac, 1.8, 0.42); rev.connect(bFx); vols();
+            const my = ac, jobs = [...["nav", "ok", "no", "beep", "go"], ...Object.keys(FX)].filter((x, i, a) => a.indexOf(x) === i).map((k) => () => { if (!buf[k]) buf[k] = toBuf(mk(FX[k][0], FX[k][1])); }); for (const k of Object.keys(LP)) jobs.push(() => { if (!buf[k]) buf[k] = toBuf(LP[k]()); }); jobs.push(engine);
+            const run = () => { if (!on || ac !== my) return; const j = jobs.shift(); if (!j) return; j(); setTimeout(run, 0); }; run();   // 조금씩 나눠 만들어 화면이 멈추지 않게
+            for (const e of ["pointerdown", "touchend", "keydown", "click"]) window.addEventListener(e, wake, true);
+            wd = setInterval(() => { if (performance.now() - lastStep < 500) { idle = 0; return; } if (++idle === 2 && ac.state === "running") { slept = true; ac.suspend(); } }, 400);   // 화면이 멈추면(다른 탭 · 일시정지) 소리도 멈춘다
+        }
+        function stop() { if (!on) return; on = false; clearInterval(wd); for (const e of ["pointerdown", "touchend", "keydown", "click"]) window.removeEventListener(e, wake, true); try { ac.close(); } catch { /* 무시 */ } songs.clear(); making = null; cur = null; eng = null; ac = null; }
+        return { playing: () => !!cur, start, stop, step, fx, preload: (id) => { if (on) get(id).catch(() => {}); }, set: (a, b) => { vm = a; ve = b; vols(); }, VNAME, _t: { FX, LP, mk, bake, SONG, get ac() { return ac; }, get cur() { return cur && cur.id; }, get eng() { return eng; }, get ready() { return Object.keys(buf).length; } } };
+    })();
     function persp(fy, asp, n, f) { const t = 1 / Math.tan(fy / 2), m = new Float32Array(16); m[0] = t / asp; m[5] = t; m[10] = (f + n) / (n - f); m[11] = -1; m[14] = (2 * f * n) / (n - f); return m; }
     function lookAt(e, c, up) {
         const z = V.norm(V.sub(e, c)), x = V.norm(V.cross(up, z)), y = V.cross(z, x);
@@ -969,7 +1124,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
 
     GameHub.register({
         id: "skyflight", name: "스카이 벨로시티", group: "액션", desc: "행성 10곳 미션 · 경주 모드 · 터널 · 보스 3D 비행 슈팅",
-        help: "처음 화면에서 <b>모드</b>(미션 / 경주)를 고릅니다 (<b>B</b>: 처음 화면으로 · <b>H</b>: 화면 오른쪽 단축키 설명 켜기/끄기). <b>기체 3종</b> (<b>V</b>): 팔콘(균형) · 스트라이커(빠르지만 둔함) · 스왈로(느리지만 잘 돎) · <b>R</b> 배럴 롤 · <b>G</b> 나무 적게(느린 PC) · <b>T</b> 그래픽(고화질 / 픽셀)<br>" +
+        help: "<b>소리</b>: <b>K</b> 배경음 크기 · <b>J</b> 효과음(엔진 포함) 크기 · <b>M</b> 모두 끄기<br>처음 화면에서 <b>모드</b>(미션 / 경주)를 고릅니다 (<b>B</b>: 처음 화면으로 · <b>H</b>: 화면 오른쪽 단축키 설명 켜기/끄기). <b>기체 3종</b> (<b>V</b>): 팔콘(균형) · 스트라이커(빠르지만 둔함) · 스왈로(느리지만 잘 돎) · <b>R</b> 배럴 롤 · <b>G</b> 나무 적게(느린 PC) · <b>T</b> 그래픽(고화질 / 픽셀)<br>" +
             "<b>← →</b> 돌기 · <b>↓</b> 올라가기(기수 올리기) · <b>↑</b> 내려가기 · <b>Shift</b> 가속 · <b>Space</b> 쏘기 · <b>F</b> 날개 미사일(4발 · 재충전) · <b>1~5 / Z</b> 무기 · <b>C</b> 시점 (뒤에서 / 조종석 / 위에서 2D) · <b>X</b> 누르는 동안 뒤 보기 · <b>P</b> 멈춤<br>" +
             "<b>마우스</b>: 화면 가운데에서 떨어진 만큼 돌기·오르내리기 · 왼쪽 버튼 쏘기 · 오른쪽 버튼 미사일 (Shift+오른쪽: 배럴 롤)<br>" +
             "<b>모드</b> (위 막대): <b>미션</b> 행성 10곳 × 미션 3개 (노을 · 설원 · 밀림 · 사막 · 바다 · 단풍 · 늪 · 수정 · 밤 · 화산) / <b>경주</b> 행성마다 코스 1개 — 링을 차례로 지나 3바퀴, 경쟁기 6대와 겨룹니다(바로 뒤에 붙으면 연료가 참 · 부딪히면 느려짐). 활주로에서 이륙해 출발합니다. 링마다, 그리고 땅·물 가까이 낮게 날면 애프터버너가 찹니다. 다리 밑 통과 · 저공 구간이 있습니다. 부딪히면 속도만 줄어듭니다. 기록에 따라 금·은·동 메달, 동메달 이상이면 다음 코스가 열립니다. 최고 기록은 반투명 고스트로 함께 납니다.<br>" +
@@ -1018,10 +1173,19 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 { name: "스트라이커 (속도형)", cruise: 165, boost: 315, yaw: 1.05, pitch: 1.05, rollK: 3, tint: [0.75, 1.0, 1.5], wing: 0.82 },
                 { name: "스왈로 (선회형)", cruise: 140, boost: 255, yaw: 1.7, pitch: 1.55, rollK: 5, tint: [0.85, 1.4, 1.0], wing: 1.22 },
             ];
-            const OPT_KEY = "game.skyflight.opts"; let ship = 0, keyHelp = true, gfx = true;
-            try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || "{}") || {}; ship = [0, 1, 2].includes(o.ship) ? o.ship : 0; TREE_K = o.trees === "low" ? 0.35 : 1; keyHelp = o.keys !== false; gfx = o.gfx !== "px"; } catch { /* 무시 */ }
-            const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ ship, trees: TREE_K < 1 ? "low" : "high", keys: keyHelp, gfx: gfx ? "hq" : "px" })); } catch { /* 무시 */ } };
+            const OPT_KEY = "game.skyflight.opts"; let ship = 0, keyHelp = true, gfx = true, vMus = 2, vFx = 2;
+            try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || "{}") || {}; ship = [0, 1, 2].includes(o.ship) ? o.ship : 0; TREE_K = o.trees === "low" ? 0.35 : 1; keyHelp = o.keys !== false; gfx = o.gfx !== "px"; const vl = (x) => ([0, 1, 2, 3].includes(x) ? x : 2); vMus = vl(o.vm); vFx = vl(o.vs); } catch { /* 무시 */ }
+            const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify({ ship, trees: TREE_K < 1 ? "low" : "high", keys: keyHelp, gfx: gfx ? "hq" : "px", vm: vMus, vs: vFx })); } catch { /* 무시 */ } };
             setGfx(gfx);
+            SND.start({ vm: vMus, ve: vFx });
+            const volKey = (k) => { if (k === "k") vMus = (vMus + 3) % 4; else vFx = (vFx + 3) % 4; SND.set(vMus, vFx); saveOpts(); setTimeout(() => SND.fx("ok", { v: 0.35, j: 0 }), 80); msg = `배경음 ${SND.VNAME[vMus]} · 효과음 ${SND.VNAME[vFx]}`; msgT = 1.5; };   // K 배경음 · J 효과음 크기 (보통 → 작게 → 끔 → 크게)
+            const SKEY = [0, -2, 1, 3, -3, 2, -1, -4, -2, 1], songFly = () => `fly${1 + MISSIONS[mi].p % 2}:${SKEY[MISSIONS[mi].p % 10]}`, songRace = () => `race${1 + rc % 2}:${SKEY[rc % 10]}`;   // 행성마다 곡과 조가 다르다
+            function soundStep(dt) {
+                const live = !menu && !paused && (mode === "air" || mode === "tunnel"), rc1 = game === "race"; let song = "menu:0";
+                if (!menu) song = mode === "done" || mode === "over" ? (doneT > 3.5 ? "menu:0" : "") : mode === "tunnel" ? "tunnel:0" : boss ? "boss:0" : rc1 ? (race.cd > 0 ? "" : songRace()) : songFly();
+                if (menu) { if (SND.playing()) { const a = [songFly(), songRace()]; if (menuSel > 0) a.reverse(); a.forEach(SND.preload); } } else if (rc1) SND.preload(songRace()); else if (SND.playing()) { const g = goals.find((q) => !q.done && (q.type === "boss" || q.type === "tunnel")); if (g) SND.preload(g.type + ":0"); }
+                SND.step({ live, p: pl.p, F: F0, v: pl.speed, base: mode === "tunnel" ? 95 : SHIPS[ship].cruise, pitch: [1, 1.12, 0.9][ship], burn: live && !!keys.Shift && boost > 0.03 && !(rc1 && race.cd > 0), alt: mode === "air" ? pl.p[1] - ground(pl.p[0], pl.p[2]) : 60, cam, tun: mode === "tunnel", near: rc1 ? race.rivals.map((q) => q.p) : [...enemies.map((q) => q.p), ...(boss ? [boss.p] : [])], shield: rc1 ? 100 : shield, song }, dt);
+            }
             const ON = window.SkyOnline || null;
             const NET = window.SkyBattle || null;   // 실시간 대전 (인터넷 판에만 있음)
             let room = null, lob = null, netRace = null, seenRn = 0;   // 인터넷 판에서만 있는 온라인 순위 (본 프로그램에는 없음)
@@ -1081,7 +1245,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (newRun) { score = 0; kills = 0; ammo = WEAPONS.map((w) => w.ammo0); wi = 0; }
                 shield = 100; inv = 2.5; hurtT = 0; flashT = 0.6; boost = 1; outT = 0; spawnT = 4; shotT = 0;
                 msg = `${TH.name} · 미션 ${i + 1} "${ms.name}"`; msgT = 4;
-                beginGoal(); api.clearOver(); api.music(TUNE); api.score(score);
+                beginGoal(); api.clearOver(); api.score(score);
             }
             const ptsCache = {};
             function coursePts(ci) {   // 코스의 길 (위에서 본 점들 · 40 간격)
@@ -1169,7 +1333,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 camPos = null; roll360 = null; rails = [0, 0, 0, 0]; fxRings = []; score = 0; kills = 0; ammo = WEAPONS.map((w) => w.ammo0); wi = 0;
                 shield = 100; inv = 0; hurtT = 0; flashT = 0.6; boost = 1; outT = 0; spawnT = 99; shotT = 0;
                 msg = `${TH.name} · 경주 "${co.name}" · ${LAPS}바퀴`; msgT = 3;
-                api.clearOver(); api.music(TUNE); api.score(0);
+                api.clearOver(); api.score(0);
             }
             // ---------------- 경쟁기: 링을 부드럽게 이은 길을 따라 난다
             function setupRivals(rw, dS) {
@@ -1201,22 +1365,22 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (mode !== "air") continue;
                     if (r.fin || pg > me) ahead++;
                     const df = V.sub(pl.p, r.p); if (flat()) df[1] = 0; const ds = V.len(df);
-                    if (ds < 9 && r.hit <= 0 && race.toT <= 0) { r.hit = 1.2; pl.speed *= 0.85; pl.p = V.add(pl.p, V.mul(V.norm(ds > 0.1 ? df : [0, 1, 0]), 4)); hurtT = 0.2; msg = `${r.q.name} 와(과) 부딪힘`; msgT = 1; api.sfx("hit"); }
+                    if (ds < 9 && r.hit <= 0 && race.toT <= 0) { r.hit = 1.2; pl.speed *= 0.85; pl.p = V.add(pl.p, V.mul(V.norm(ds > 0.1 ? df : [0, 1, 0]), 4)); hurtT = 0.2; msg = `${r.q.name} 와(과) 부딪힘`; msgT = 1; SND.fx("hurt", { v: 0.45 }); }
                     const bk = -V.dot(df, r.f), sd = Math.sqrt(Math.max(0, ds * ds - bk * bk)); if (bk > 14 && bk < 130 && sd < 11 && race.toT <= 0) { boost = Math.min(1, boost + dt * 0.16); race.slip = 0.25; }   // 바로 뒤에 붙으면 연료가 찬다
                 }
                 if (race.slip > 0) race.slip -= dt;
-                if (mode === "air") { const pv = race.place; race.place = ahead + 1; if (race.place < pv && race.passed > 0 && t - race.t0 > 4) { race.up = 1.2; api.sfx("coin"); } } if (race.up > 0) race.up -= dt;
+                if (mode === "air") { const pv = race.place; race.place = ahead + 1; if (race.place < pv && race.passed > 0 && t - race.t0 > 4) { race.up = 1.2; SND.fx("pass", { v: 0.4, w: 0.2 }); } } if (race.up > 0) race.up -= dt;
             }
             const standings = () => { const L = race.rivals.map((r) => ({ name: r.q.name, col: r.q.col, fin: r.fin, pg: r.d - r.lead })); L.push({ name: "나", col: "#ffffff", me: true, fin: mode === "done" ? race.fin : 0, pg: mode === "done" ? race.meEnd : myProg() }); return L.sort((a, b) => (a.fin && b.fin ? a.fin - b.fin : a.fin ? -1 : b.fin ? 1 : b.pg - a.pg)); };
             const fmtT = (x) => { if (!(x > 0)) return "--:--.--"; const m = Math.floor(x / 60), s2 = x - m * 60; return `${m}:${s2 < 10 ? "0" : ""}${s2.toFixed(2)}`; };
             function raceStep(dt) {   // 링 통과 · 바퀴 · 고스트 기록
                 const R = race.rings[race.ri], a = V.dot(V.sub(race.prevP, R.p), R.n), b = V.dot(V.sub(pl.p, R.p), R.n);
                 if ((a < 0 && b >= 0 && dist3(pl.p, R.p) < 34) || dist3(pl.p, R.p) < 22) {
-                    race.passed++; boost = Math.min(1, boost + 0.22); explode(R.p, ["#ffd479", "#fff2a8", "#7fe3f0"], 10, 40); api.sfx("coin");
+                    race.passed++; boost = Math.min(1, boost + 0.22); explode(R.p, ["#ffd479", "#fff2a8", "#7fe3f0"], 10, 40); SND.fx("ring", { v: 0.42, j: 0, w: 0.25, r: [1, 1.1225, 1.2599, 1.4983, 1.6818][(race.passed - 1) % 5] });
                     if (race.ri === 0 && race.passed > 1) {
                         const lt = t - race.lapT0; race.laps.push(lt); race.lapT0 = t;
                         if (race.laps.length >= LAPS) { raceFinish(); return; }
-                        msg = `${race.laps.length}바퀴 ${fmtT(lt)}` + (race.laps.length === LAPS - 1 ? " · 마지막 바퀴!" : ""); msgT = 2; api.sfx("win");
+                        msg = `${race.laps.length}바퀴 ${fmtT(lt)}` + (race.laps.length === LAPS - 1 ? " · 마지막 바퀴!" : ""); msgT = 2; SND.fx("lap", { v: 0.45, j: 0, w: 0.3 });
                     }
                     race.ri = (race.ri + 1) % race.rings.length;
                 }
@@ -1226,7 +1390,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             function raceFinish() {
                 const tot = t - race.t0; race.fin = tot; race.meEnd = race.loop.L * LAPS; race.place = 1 + race.rivals.filter((r) => r.fin && r.fin <= tot).length;
-                if (netRace) room.finish(netRace.rn, Math.round(tot * 1000)); mode = "done"; doneT = 0; api.musicStop(); api.sfx("win");
+                if (netRace) room.finish(netRace.rn, Math.round(tot * 1000)); mode = "done"; doneT = 0; SND.fx("win", { v: 0.55, j: 0, w: 0.3 });
                 const bl = Math.min(...race.laps), old = raceData[rc] || {};
                 race.nb = !old.best || tot < old.best; race.medal = medalOf(rc, tot);
                 const wasOpen = rc + 1 < COURSES.length && courseOpen(rc + 1);
@@ -1245,8 +1409,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function netLeave() { if (room) room.leave(); room = null; netRace = null; lob = null; }
             function netEnter(p) {   // 방 만들기 · 들어가기의 결과를 받는다
                 const L = lob; L.busy = true; L.err = "";
-                p.then((rm) => { if (lob !== L) { rm.leave(); return; } room = rm; L.busy = false; L.scr = "room"; const v = rm.view(); seenRn = v.start && v.start > rm.now() ? v.rn - 1 : v.rn; api.sfx("win"); })
-                    .catch((e) => { L.busy = false; L.err = String((e && e.message) || e); api.sfx("error"); });
+                p.then((rm) => { if (lob !== L) { rm.leave(); return; } room = rm; L.busy = false; L.scr = "room"; const v = rm.view(); seenRn = v.start && v.start > rm.now() ? v.rn - 1 : v.rn; SND.fx("ok", { v: 0.35, j: 0, w: 0.2 }); })
+                    .catch((e) => { L.busy = false; L.err = String((e && e.message) || e); SND.fx("no", { v: 0.35, j: 0 }); });
             }
             function netBegin(v) {   // 모두 같은 코스에서 같은 서버 시각에 출발
                 seenRn = v.rn; menu = false; paused = false; lob = null;
@@ -1288,7 +1452,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function specNext() {   // Space: 다음 기체 (마지막 다음은 내 결과 화면)
                 const N = netRace, L = specList(), i = L.indexOf(N.spec);
                 if (!N.park) N.park = pl.p.slice();
-                N.spec = L[i + 1] || null; camPos = null; trail = [[], []]; api.sfx("click");
+                N.spec = L[i + 1] || null; camPos = null; trail = [[], []]; SND.fx("nav", { v: 0.3 });
                 if (!N.spec) specEnd();
             }
             function specEnd() { const N = netRace; N.spec = null; if (N.park) pl.p = N.park.slice(); pl.speed = 0; camPos = null; trail = [[], []]; }
@@ -1303,7 +1467,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const mine = Math.round(race.fin * 1000), others = v.players.filter((q) => !q.me && q.f && q.f.n === N.rn);
                 if (race.rivals.some((q) => q.slot !== undefined) || others.length) { if (others.every((q) => q.f.t >= mine)) room.win(); }
             }
-            function netBack() { netRace = null; menu = true; menuSel = 2; keys = {}; lob = { scr: "room", code: "", err: "", busy: false }; api.music(TUNE); }
+            function netBack() { netRace = null; menu = true; menuSel = 2; keys = {}; lob = { scr: "room", code: "", err: "", busy: false }; }
             function netWait() {   // 대기실에서 방장이 출발시키기를 기다린다
                 if (!room || !lob || lob.scr !== "room") return;
                 if (room.lost) { netLeave(); lob = { scr: "home", code: "", err: "방 연결이 끊겼습니다", busy: false }; return; }
@@ -1316,17 +1480,17 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     else if (k === "2") { L.scr = "code"; L.code = ""; L.err = ""; }
                     else if (k === "b" || k === "Backspace") lob = null;
                 } else if (L.scr === "code") {
-                    if (/^[0-9]$/.test(k) && L.code.length < 4) { L.code += k; api.sfx("click"); }
+                    if (/^[0-9]$/.test(k) && L.code.length < 4) { L.code += k; SND.fx("nav", { v: 0.3 }); }
                     else if (k === "Backspace") { if (L.code) L.code = L.code.slice(0, -1); else L.scr = "home"; }
                     else if (k === "Enter" && L.code.length === 4) netEnter(NET.join(L.code, ship));
                     else if (k === "b") L.scr = "home";
                 } else if (room) {
                     const v = room.view();
-                    if (k === "b") { netLeave(); lob = { scr: "home", code: "", err: "", busy: false }; api.sfx("click"); }
-                    else if (v.host && (k === "ArrowLeft" || k === "ArrowRight")) { room.setCourse((v.course + (k === "ArrowLeft" ? COURSES.length - 1 : 1)) % COURSES.length); api.sfx("click"); }
-                    else if (v.host && (k === "Enter" || k === " ")) { if (v.players.length < 2) { L.err = "두 명 이상이어야 출발합니다"; api.sfx("error"); } else {
+                    if (k === "b") { netLeave(); lob = { scr: "home", code: "", err: "", busy: false }; SND.fx("nav", { v: 0.3 }); }
+                    else if (v.host && (k === "ArrowLeft" || k === "ArrowRight")) { room.setCourse((v.course + (k === "ArrowLeft" ? COURSES.length - 1 : 1)) % COURSES.length); SND.fx("nav", { v: 0.3 }); }
+                    else if (v.host && (k === "Enter" || k === " ")) { if (v.players.length < 2) { L.err = "두 명 이상이어야 출발합니다"; SND.fx("no", { v: 0.35, j: 0 }); } else {
                         const busy = v.players.filter((q) => !q.me && q.r && q.r[9] === v.rn && !(q.f && q.f.n === v.rn) && room.now() - q.r[8] < 3000);
-                        if (busy.length && !L.force) { L.force = true; L.err = `${busy.map((q) => q.name).join(", ")} 님이 아직 달리는 중 — 한 번 더 누르면 바로 새 판`; api.sfx("error"); } else { L.err = ""; L.force = false; room.start(); }
+                        if (busy.length && !L.force) { L.force = true; L.err = `${busy.map((q) => q.name).join(", ")} 님이 아직 달리는 중 — 한 번 더 누르면 바로 새 판`; SND.fx("no", { v: 0.35, j: 0 }); } else { L.err = ""; L.force = false; room.start(); }
                     } }
                 }
             }
@@ -1354,14 +1518,14 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function beginGoal() {
                 const g = goals[gi]; if (!g) return;
                 if (g.type === "kill") g.k0 = kills;
-                if (g.type === "boss") { const hp = 60 + MISSIONS[mi].p * 7; boss = { p: V.add(g.pos, [0, 60, -500]), f: [0, 0, 1], hp, max: hp, ang: 0, cd: 2, cd2: 5, site: g.pos }; msg = "보스 출현!"; msgT = 2; api.sfx("error"); }
+                if (g.type === "boss") { const hp = 60 + MISSIONS[mi].p * 7; boss = { p: V.add(g.pos, [0, 60, -500]), f: [0, 0, 1], hp, max: hp, ang: 0, cd: 2, cd2: 5, site: g.pos }; msg = "보스 출현!"; msgT = 2; SND.fx("boss", { v: 0.7, j: 0, w: 0.4 }); }
             }
             function goalDone() {
-                const g = goals[gi]; g.done = true; gi++; score += 300; api.sfx("win");
+                const g = goals[gi]; g.done = true; gi++; score += 300; SND.fx("goal", { v: 0.45, j: 0, w: 0.3 });
                 const n = goals[gi]; msg = n ? `목표 완료! 다음: ${GOALTXT[n.type]}` : "목표 완료!"; msgT = 2; beginGoal();
             }
             function missionDone() {
-                mode = "done"; doneT = 0; score += 500 + Math.round(shield) * 5; api.score(score); api.musicStop(); api.sfx("win");
+                mode = "done"; doneT = 0; score += 500 + Math.round(shield) * 5; api.score(score); SND.fx("win", { v: 0.55, j: 0, w: 0.3 });
                 if (mi + 1 > unlock && mi + 1 < MISSIONS.length) { unlock = mi + 1; try { localStorage.setItem(UNLOCK_KEY, String(unlock)); } catch { /* 무시 */ } }
                 if (mi === MISSIONS.length - 1) { mode = "over"; const nb = api.record(score); api.over(nb ? `모든 행성 해방! 새 기록 ${score.toLocaleString()}점` : `모든 행성 해방! ${score.toLocaleString()}점`, true); }
             }
@@ -1381,13 +1545,13 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             function damage(n, why) {
                 if (inv > 0 || mode === "over" || mode === "done") return;
-                if (game === "race") { pl.speed *= 0.4; inv = 0.7; hurtT = 0.3; api.sfx("hit"); if (why) { msg = why + " (속도 줄어듦)"; msgT = 1.2; } return; }
-                shield -= n; hurtT = 0.35; api.sfx("hit"); if (why) { msg = why; msgT = 1.2; }
+                if (game === "race") { pl.speed *= 0.4; inv = 0.7; hurtT = 0.3; SND.fx("hurt", { v: 0.65, duck: 0.3 }); if (why) { msg = why + " (속도 줄어듦)"; msgT = 1.2; } return; }
+                shield -= n; hurtT = 0.35; SND.fx("hurt", { v: 0.55, duck: 0.25 }); if (why) { msg = why; msgT = 1.2; }
                 if (shield <= 0) loseLife();
             }
             function loseLife() {
                 // 목숨 없음: 실드가 0 이 되면 점수 200 을 잃고 그 자리에서 실드 가득 · 3초 무적으로 다시 출격
-                explode(pl.p, ["#ffb86b", "#ff6b81", "#fff2a8", "#ffffff"], 30, 80); api.sfx("boom"); score = Math.max(0, score - 200); api.score(score);
+                explode(pl.p, ["#ffb86b", "#ff6b81", "#fff2a8", "#ffffff"], 30, 80); SND.fx("boomL", { v: 0.8, w: 0.3, duck: 0.6 }); score = Math.max(0, score - 200); api.score(score);
                 shield = 100; inv = 3; msg = "기체 파손! 수리 후 다시 출격 (점수 -200)"; msgT = 2.2;
                 if (mode === "tunnel") { tn.s = 0; tn.ox = tn.oy = tn.vx = tn.vy = 0; } else { pl.p[1] = Math.max(pl.p[1], solidTop(pl.p[0], pl.p[2]) + 90); pl.pitch = 0.2; }
             }
@@ -1397,7 +1561,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 items.push({ p: p.slice(), kind, t: 0 });
             }
             function take(kind) {
-                const [, label] = ITEM[kind]; api.sfx("coin"); msg = label; msgT = 1;
+                const [, label] = ITEM[kind]; SND.fx("item", { v: 0.4, w: 0.15 }); msg = label; msgT = 1;
                 if (kind === "shield") shield = Math.min(100, shield + 35); else if (kind === "fuel") boost = 1;
                 else { const k = Number(kind.slice(4)) - 1; ammo[k] += [0, 25, 6, 3, 1][k]; }
             }
@@ -1413,19 +1577,19 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             function hit(tg, dmg) {
                 const o = tg.o; if (o.hp <= 0) return; o.hp -= dmg;
-                if (o.hp > 0) { explode(tg.p, ["#ffb86b", "#fff2a8"], 4, 25); return; }
-                if (tg.kind === "drone") { score += 150; kills++; explode(o.p, ["#b58cff", "#ff6b81", "#ffd479", "#fff2a8"], 22, 70); api.sfx("boom"); drop(o.p, 0.4); }
+                if (o.hp > 0) { explode(tg.p, ["#ffb86b", "#fff2a8"], 4, 25); SND.fx("tick", { v: 0.4, p: tg.p, j: 0.15 }); return; }
+                if (tg.kind === "drone") { score += 150; kills++; explode(o.p, ["#b58cff", "#ff6b81", "#ffd479", "#fff2a8"], 22, 70); SND.fx("boomM", { v: 0.8, p: o.p, w: 0.25, j: 0.12, duck: 0.2 }); drop(o.p, 0.4); }
                 else if (tg.kind === "turret") {
-                    score += 200; explode(o.c, ["#ff6b81", "#ffb86b", "#5b3f80", "#fff2a8"], 26, 80); api.sfx("boom"); drop([o.c[0], o.c[1] + 10, o.c[2]], 0.5);
+                    score += 200; explode(o.c, ["#ff6b81", "#ffb86b", "#5b3f80", "#fff2a8"], 26, 80); SND.fx("boomM", { v: 0.95, p: o.c, w: 0.3, r: 0.88, j: 0.1, duck: 0.3 }); drop([o.c[0], o.c[1] + 10, o.c[2]], 0.5);
                     const bb = o.base;
                     if (bb.alive && !turrets.some((q) => q.base === bb && q.hp > 0)) {
-                        bb.alive = false; score += 1000; msg = "적 기지 파괴! +1000"; msgT = 2; api.sfx("win");
+                        bb.alive = false; score += 1000; msg = "적 기지 파괴! +1000"; msgT = 2; SND.fx("boomL", { v: 1, p: [bb.x, bb.y + 10, bb.z], w: 0.4, duck: 0.5 }); SND.fx("goal", { v: 0.45, j: 0, w: 0.3 });
                         for (let k = 0; k < 5; k++) explode([bb.x + (Math.random() - 0.5) * 200, bb.y + 10, bb.z + (Math.random() - 0.5) * 200], ["#ff6b81", "#ffb86b", "#fff2a8"], 20, 90);
                         const g = goals[gi]; if (g && g.type === "base" && g.pad === bb && mode === "air") goalDone();
                     }
                 }
-                else if (tg.kind === "boss") { score += 3000; for (let k = 0; k < 8; k++) explode(V.add(o.p, [(Math.random() - 0.5) * 40, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 40]), ["#ff6b81", "#ffb86b", "#fff2a8", "#b58cff"], 24, 110); api.sfx("boom"); drop(o.p, 1); drop(V.add(o.p, [20, 0, 0]), 1); boss = null; const g = goals[gi]; if (g && g.type === "boss") goalDone(); }
-                else if (tg.kind === "mine") { score += 50; explode(o.p, ["#ff6b81", "#b58cff"], 12, 40); api.sfx("hit"); }
+                else if (tg.kind === "boss") { score += 3000; for (let k = 0; k < 8; k++) explode(V.add(o.p, [(Math.random() - 0.5) * 40, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 40]), ["#ff6b81", "#ffb86b", "#fff2a8", "#b58cff"], 24, 110); SND.fx("boomL", { v: 1, r: 0.8, w: 0.5, duck: 0.7 }); drop(o.p, 1); drop(V.add(o.p, [20, 0, 0]), 1); boss = null; const g = goals[gi]; if (g && g.type === "boss") goalDone(); }
+                else if (tg.kind === "mine") { score += 50; explode(o.p, ["#ff6b81", "#b58cff"], 12, 40); SND.fx("boomS", { v: 0.6, p: o.p, w: 0.4 }); }
             }
 
             // ---------------- 비행기 방향
@@ -1440,14 +1604,14 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 return { f: a.t, r0: a.r, u0: a.u, r: V.sub(V.mul(a.r, cr), V.mul(a.u, sr)), u: V.add(V.mul(a.u, cr), V.mul(a.r, sr)) };
             }
             function enterTunnel() {
-                mode = "tunnel"; tn = { s: 0, ox: 0, oy: 0, vx: 0, vy: 0 }; flashT = 0.5; api.music(TUNNEL_TUNE); api.sfx("jump");
+                mode = "tunnel"; tn = { s: 0, ox: 0, oy: 0, vx: 0, vy: 0 }; flashT = 0.5; SND.fx("gate", { v: 0.6, w: 0.4 });
                 for (const ob of TN.obs) { if (ob.type === "mine") ob.hp = 1; if (ob.type === "item") ob.got = false; ob.hitT = 0; }
                 enemies = []; bullets = []; msg = "터널 진입! 장애물을 피하세요"; msgT = 2;
             }
             function exitTunnel() {
                 const g = goals[gi], o = g.out, d = g.outDir;
                 pl.p = [o.x + d[0] * 30, o.y + 22, o.z + d[2] * 30]; pl.yaw = Math.atan2(d[0], -d[2]); pl.pitch = 0.1; pl.roll = 0; camPos = null;
-                mode = "air"; flashT = 0.5; api.music(TUNE); bullets = []; goalDone();
+                mode = "air"; flashT = 0.5; SND.fx("gate", { v: 0.45, r: 1.3, w: 0.3 }); bullets = []; goalDone();
             }
 
             // ---------------- 쏘기
@@ -1455,16 +1619,16 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const w = WEAPONS[wi]; if (ammo[wi] <= 0) { wi = 0; return; }
                 if (ammo[wi] !== Infinity) ammo[wi]--;
                 const base = V.add(pl.p, V.mul(F.f, 6)), sp0 = pl.speed;
-                if (wi === 0) { api.sfx("shoot"); for (const s of [-1, 1]) bullets.push({ p: V.add(base, V.mul(F.r, s * 3)), v: V.mul(F.f, sp0 + 520), life: 1.3, mine: true, dmg: 1, col: w.col, size: 1.6 }); }
-                else if (wi === 1) { api.sfx("shoot"); for (const s of [-1, 0, 1]) bullets.push({ p: base.slice(), v: V.mul(V.norm(V.add(F.f, V.mul(F.r, s * 0.06))), sp0 + 480), life: 1.2, mine: true, dmg: 1.5, col: w.col, size: 2 }); }
-                else if (wi === 2) { api.sfx("drop"); bullets.push({ p: base.slice(), v: V.mul(F.f, sp0 + 330), life: 2.2, mine: true, dmg: 4, splash: 32, col: w.col, size: 2.6 }); }
+                if (wi === 0) { SND.fx("laser", { v: 0.24, j: 0.05 }); for (const s of [-1, 1]) bullets.push({ p: V.add(base, V.mul(F.r, s * 3)), v: V.mul(F.f, sp0 + 520), life: 1.3, mine: true, dmg: 1, col: w.col, size: 1.6 }); }
+                else if (wi === 1) { SND.fx("spread", { v: 0.34, j: 0.05 }); for (const s of [-1, 0, 1]) bullets.push({ p: base.slice(), v: V.mul(V.norm(V.add(F.f, V.mul(F.r, s * 0.06))), sp0 + 480), life: 1.2, mine: true, dmg: 1.5, col: w.col, size: 2 }); }
+                else if (wi === 2) { SND.fx("plasma", { v: 0.48, w: 0.15 }); bullets.push({ p: base.slice(), v: V.mul(F.f, sp0 + 330), life: 2.2, mine: true, dmg: 4, splash: 32, col: w.col, size: 2.6 }); }
                 else if (wi === 3) {
-                    api.sfx("jump"); let best = null, bd = 1e9;
+                    SND.fx("missile", { v: 0.5, w: 0.15 }); let best = null, bd = 1e9;
                     for (const tg of targets()) { const d = V.sub(tg.p, pl.p), l = V.len(d); if (l < 1100 && V.dot(V.norm(d), F.f) > 0.55 && l < bd) { bd = l; best = tg.o; } }
                     bullets.push({ p: base.slice(), v: V.mul(F.f, sp0 + 200), life: 4, mine: true, dmg: 5, splash: 18, homing: best, col: w.col, size: 2.4 });
                 }
                 else if (wi === 4) {   // 섬멸탄: 둘레 900 안의 적을 한꺼번에
-                    api.sfx("boom"); flashT = 0.8; msg = "섬멸탄!"; msgT = 1.2;
+                    SND.fx("boomL", { v: 1, r: 0.7, w: 0.5, duck: 0.8 }); flashT = 0.8; msg = "섬멸탄!"; msgT = 1.2;
                     for (const tg of targets()) if (V.len(V.sub(tg.p, pl.p)) < 900) hit(tg, tg.kind === "boss" ? 25 : 99);
                 }
                 if (ammo[wi] <= 0) { wi = 0; msg = `${w.name} 다 씀 → 레이저`; msgT = 1; }
@@ -1480,7 +1644,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (netRace) { const el = (room.now() - netRace.start) / 1000; netStep(dt); if (!netRace) return frameOf(); if (mode === "air") race.t0 = t - Math.max(0, el); }
                 if (game === "race" && race.cd > 0 && mode === "air") {   // 3 · 2 · 1 · 출발
                     const c0 = Math.ceil(race.cd); if (netRace) race.cd = (netRace.start - room.now()) / 1000; else race.cd -= dt; const c1 = Math.ceil(race.cd);
-                    if (c1 !== c0 && c1 <= 3) api.sfx(c1 > 0 ? "click" : "win");
+                    if (c1 !== c0 && c1 <= 3) SND.fx(c1 > 0 ? "beep" : "go", { v: 0.4, j: 0, w: 0.15 });
                     if (race.cd <= 0) { race.t0 = netRace ? t - (room.now() - netRace.start) / 1000 : t; race.lapT0 = race.t0; race.toT = 2.2; msg = "출발! — 이륙"; msgT = 1.4; }
                     rush *= 0.9; return frameOf();
                 }
@@ -1491,7 +1655,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     tn.vx += (((R ? 1 : 0) - (L ? 1 : 0)) * 55 - tn.vx) * Math.min(1, dt * 6); tn.vy += (((D ? 1 : 0) - (U ? 1 : 0)) * 55 - tn.vy) * Math.min(1, dt * 6);
                     tn.ox += tn.vx * dt; tn.oy += tn.vy * dt;
                     const rr = Math.hypot(tn.ox, tn.oy), lim = TR - 4;
-                    if (rr > lim) { tn.ox *= lim / rr; tn.oy *= lim / rr; if (inv <= 0) { shield -= 14 * dt; hurtT = 0.1; if (msgT <= 0) { msg = "벽에 긁힙니다!"; msgT = 0.6; } if (shield <= 0) loseLife(); } }
+                    if (rr > lim) { tn.ox *= lim / rr; tn.oy *= lim / rr; if (inv <= 0) { shield -= 14 * dt; hurtT = 0.1; SND.fx("scrape", { v: 0.3, gap: 0.3, j: 0.15 }); if (msgT <= 0) { msg = "벽에 긁힙니다!"; msgT = 0.6; } if (shield <= 0) loseLife(); } }
                     if (mode === "tunnel" && tn.s >= TN.L - 1) { exitTunnel(); F = frameOf(); }
                     else {
                         F = tunnelFrame();
@@ -1578,7 +1742,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                             e.p = V.add(e.p, V.mul(e.f, 78 * dt)); if (fl) e.p[1] += (pl.p[1] - e.p[1]) * Math.min(1, dt * 3);
                             const g2 = solidTop(e.p[0], e.p[2]); if (e.p[1] < g2 + 25) e.p[1] += (g2 + 25 - e.p[1]) * Math.min(1, dt * 4);
                             e.cd -= dt;
-                            if (e.cd <= 0 && dist < 520 && V.dot(e.f, V.norm(to)) > 0.75) { e.cd = 2.2 + Math.random(); const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * 0.9)), e.p)); if (fl) aim[1] = 0; bullets.push({ p: e.p.slice(), v: V.mul(V.norm(aim), 240), life: 3.5, mine: false, dmg: 8, col: "#ff6b81", size: 2.6 }); }
+                            if (e.cd <= 0 && dist < 520 && V.dot(e.f, V.norm(to)) > 0.75) { e.cd = 2.2 + Math.random(); const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * 0.9)), e.p)); if (fl) aim[1] = 0; bullets.push({ p: e.p.slice(), v: V.mul(V.norm(aim), 240), life: 3.5, mine: false, dmg: 8, col: "#ff6b81", size: 2.6 }); SND.fx("eshot", { v: 0.5, p: e.p, j: 0.08 }); }
                             if (dist3(e.p, pl.p) < 9) { e.hp = 0; explode(e.p, ["#b58cff", "#ff6b81", "#ffd479"]); damage(20, "드론과 부딪혔습니다!"); }
                             if (dist > 1600) e.hp = -1;
                         }
@@ -1589,7 +1753,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                             const mz = [tu.p[0], tu.p[1] + 9, tu.p[2]], to = V.sub(pl.p, mz), dist = V.len(to);
                             if (dist > 1300) continue;
                             tu.yaw = Math.atan2(to[0], -to[2]); tu.pitch = Math.atan2(to[1], Math.hypot(to[0], to[2])); tu.cd -= dt;
-                            if (dist < 900 && tu.cd <= 0) { tu.cd = 1.8 + Math.random() * 1.2; const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * (dist / 300) * 0.8)), mz)); if (fl) aim[1] = 0; bullets.push({ p: V.add(mz, V.mul(aim, 9)), v: V.mul(V.norm(aim), 300), life: 4, mine: false, dmg: 12, col: "#ffb86b", size: 3.4 }); if (dist < 600) api.sfx("drop"); }
+                            if (dist < 900 && tu.cd <= 0) { tu.cd = 1.8 + Math.random() * 1.2; const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * (dist / 300) * 0.8)), mz)); if (fl) aim[1] = 0; bullets.push({ p: V.add(mz, V.mul(aim, 9)), v: V.mul(V.norm(aim), 300), life: 4, mine: false, dmg: 12, col: "#ffb86b", size: 3.4 }); SND.fx("turret", { v: 0.6, p: mz, w: 0.2, j: 0.08 }); }
                         }
                         // 보스
                         if (boss) {
@@ -1598,8 +1762,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                             if (fl) boss.p[1] += (pl.p[1] - boss.p[1]) * Math.min(1, dt * 2);
                             const to = V.sub(pl.p, boss.p), dist = V.len(to); boss.f = V.norm(V.lerp(boss.f, V.norm(to), Math.min(1, dt * 1.5)));
                             boss.cd -= dt; boss.cd2 -= dt;
-                            if (dist < 1100 && boss.cd <= 0) { boss.cd = 1.1; for (const s of [-1, 0, 1]) { const b0 = basis(V.norm(to)); const aim = V.norm(V.add(V.norm(to), V.mul(b0.r, s * 0.08))); if (fl) aim[1] = 0; bullets.push({ p: V.add(boss.p, V.mul(boss.f, 14)), v: V.mul(V.norm(aim), 260), life: 4.5, mine: false, dmg: 10, col: "#ff6b81", size: 3.2 }); } api.sfx("shoot"); }
-                            if (dist < 1100 && boss.cd2 <= 0) { boss.cd2 = 4.5; bullets.push({ p: V.add(boss.p, [0, 8, 0]), v: V.mul(V.norm(to), 170), life: 6, mine: false, dmg: 18, seek: true, col: "#ffe27a", size: 3.6 }); }
+                            if (dist < 1100 && boss.cd <= 0) { boss.cd = 1.1; for (const s of [-1, 0, 1]) { const b0 = basis(V.norm(to)); const aim = V.norm(V.add(V.norm(to), V.mul(b0.r, s * 0.08))); if (fl) aim[1] = 0; bullets.push({ p: V.add(boss.p, V.mul(boss.f, 14)), v: V.mul(V.norm(aim), 260), life: 4.5, mine: false, dmg: 10, col: "#ff6b81", size: 3.2 }); } SND.fx("eshot", { v: 0.6, p: boss.p, r: 0.75, w: 0.2 }); }
+                            if (dist < 1100 && boss.cd2 <= 0) { boss.cd2 = 4.5; bullets.push({ p: V.add(boss.p, [0, 8, 0]), v: V.mul(V.norm(to), 170), life: 6, mine: false, dmg: 18, seek: true, col: "#ffe27a", size: 3.6 }); SND.fx("missile", { v: 0.7, p: boss.p, r: 0.85, w: 0.2 }); }
                             if (dist3(boss.p, pl.p) < 28) damage(25, "보스와 부딪혔습니다!");
                         }
                     }
@@ -1608,7 +1772,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 for (let k = 0; k < 4; k++) if (rails[k] > 0) rails[k] = Math.max(0, rails[k] - dt);
                 if (keys.f && live && game !== "race") {
                     keys.f = false; const k = rails.findIndex((x) => x === 0);
-                    if (k >= 0) { rails[k] = 3.5; const side = k % 2 ? 1 : -1, sp0 = V.add(V.add(pl.p, V.mul(F.r, side * (craft ? 3.6 : 5))), V.mul(F.u, -1)); api.sfx("jump");
+                    if (k >= 0) { rails[k] = 3.5; const side = k % 2 ? 1 : -1, sp0 = V.add(V.add(pl.p, V.mul(F.r, side * (craft ? 3.6 : 5))), V.mul(F.u, -1)); SND.fx("missile", { v: 0.55, r: 1.1, w: 0.15 });
                         bullets.push({ p: sp0, v: V.mul(F.f, pl.speed + 340), life: 3.2, mine: true, dmg: 6, splash: 30, col: "#ffb86b", size: 2.4, smoke: true, rail: true }); }
                     else { msg = "미사일 재장전 중"; msgT = 0.6; }
                 }
@@ -1625,7 +1789,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (b.smoke && Math.random() < 0.85) parts.push({ p: b.p.slice(), v: [(Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4], life: 1.3, max: 1.3, c: hex("#d8d6e0"), s: 2.2, g: -4 });
                     if (b.mine) { for (const tg of TG) if (tg.o.hp > 0 && dist3(tg.p, b.p) < tg.r) { hit(tg, b.dmg); b.life = 0; break; } }
                     else if (!roll360 && dist3(pl.p, b.p) < (b.seek ? 7 : 5)) { b.life = 0; hitDir = { a: Math.atan2(-b.v[0], b.v[2]), t }; damage(b.dmg, b.seek ? "추적 미사일에 맞았습니다!" : "총알에 맞았습니다!"); }
-                    if (b.life <= 0 && b.splash) { explode(b.p, ["#ffb86b", "#fff2a8"], 10, 50); if (b.ground) impactFx(b.p); else if (mode === "air" && b.life <= 0 && b.rail && b.p[1] - ground(b.p[0], b.p[2]) < 30) impactFx([b.p[0], ground(b.p[0], b.p[2]), b.p[2]]); for (const tg of TG) if (tg.o.hp > 0 && V.len(V.sub(tg.p, b.p)) < b.splash) hit(tg, b.dmg * 0.6); }
+                    if (b.life <= 0 && b.splash) { explode(b.p, ["#ffb86b", "#fff2a8"], 10, 50); SND.fx("boomS", { v: 0.85, p: b.p, w: 0.25, j: 0.12, duck: 0.15 }); if (b.ground) impactFx(b.p); else if (mode === "air" && b.life <= 0 && b.rail && b.p[1] - ground(b.p[0], b.p[2]) < 30) impactFx([b.p[0], ground(b.p[0], b.p[2]), b.p[2]]); for (const tg of TG) if (tg.o.hp > 0 && V.len(V.sub(tg.p, b.p)) < b.splash) hit(tg, b.dmg * 0.6); }
                 }
                 bullets = bullets.filter((b) => b.life > 0);
                 // 아이템
@@ -1753,7 +1917,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                         objs: (pr, sh) => { cur = pr; shPass = sh; drawObjs(F, inT); shPass = false; } });
                     cur = G; ctx.imageSmoothingEnabled = true; ctx.drawImage(gc, 0, 0, VW, VH); return VP2;
                 }
-                gl.viewport(0, 0, gc.width, gc.height); gl.clearColor(fog[0], fog[1], fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gc.width, gc.height); gl.clearColor(fog[0], fog[1], fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
                 const SUN = inT ? V.norm(V.add(TN.at(tn.s).u, V.mul(TN.at(tn.s).t, -0.4))) : V.norm(TH.sun);
                 if (!inT) {
                     gl.useProgram(sp.p); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
@@ -2047,7 +2211,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const L = mode === "tunnel" ? [["← → ↑ ↓", "피하기"], ["Shift", "가속"], ["Space", "쏘기"]]
                     : [["← →", "돌기"], cam === 2 ? ["↑ / ↓", "빠르게 / 느리게"] : ["↓ / ↑", "오르기 / 내리기"], ["Shift", "가속(연료)"], ["R", "배럴 롤"]];
                 if (mode !== "tunnel") { if (game === "race") L.push(["Enter", "다시 달리기"], ["N", "다음 코스"]); else L.push(["Space", "쏘기"], ["F", "미사일"], ["1~5 · Z", "무기"], ["Enter", "완료 뒤 다음"]); }
-                if (cam !== 2 && mode !== "tunnel") L.push(["X", "뒤 보기"]); L.push(["C", "시점"], ["V", "기체"], ["G", "나무 양"], ["T", "그래픽"], ["P", "멈춤"], ["B", "처음 화면"], ["H", "이 설명 숨기기"]);
+                if (cam !== 2 && mode !== "tunnel") L.push(["X", "뒤 보기"]); L.push(["C", "시점"], ["V", "기체"], ["G", "나무 양"], ["T", "그래픽"], ["P", "멈춤"], ["B", "처음 화면"], ["K · J", "음악 · 효과음"], ["H", "이 설명 숨기기"]);
                 if (netRace) { for (let i = L.length - 1; i >= 0; i--) if (["Enter", "N", "V", "G", "T", "P"].includes(L[i][0])) L.splice(i, 1); L.splice(L.length - 2, 1, ["Enter", "완주 뒤 대기실"], ["B", "방 나가기"]); }
                 ctx.fillStyle = "#0b0a1499"; ctx.fillRect(x - 4, y0 - 3, 100, L.length * rh + 17);
                 txt("단축키", x, y0, P.yellow, 8, "left", true);
@@ -2118,10 +2282,10 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (HQ && raw > 0 && raw < 1.5 && document.visibilityState === "visible") {   // 느린 PC: 해상도를 저절로 낮춘다 (1 → 0.8 → 0.64 → 0.5)
                     slow = raw > 0.026 ? slow + (raw > 0.07 ? 5 : 1) : Math.max(0, slow - 2); if (slow > 90 && rs > 0.5) { rs = Math.max(0.5, rs * 0.8); slow = 0; setGfx(true); }
                 }
-                present(F0);
+                soundStep(dt); present(F0);
             }
             const nextCourse = () => { let ci = 0; for (let k = 0; k < COURSES.length; k++) if (courseOpen(k)) { ci = k; if (!medalOf(k, raceData[k] && raceData[k].best)) break; } return ci; };   // 열린 코스 중 아직 메달이 없는 첫 코스
-            const menuGo = (i) => { if (i === 2 && NET) { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; api.sfx("click"); return; } menu = false; paused = false; api.sfx("win"); if (i === 1) loadRace(nextCourse()); else { if (game !== "mission") loadMission(Math.min(mi, unlock), true); msg = `${TH.name} · 미션 ${mi + 1} "${MISSIONS[mi].name}"`; msgT = 4; inv = 2.5; } };
+            const menuGo = (i) => { if (i === 2 && NET) { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; SND.fx("nav", { v: 0.3 }); return; } menu = false; paused = false; SND.fx("ok", { v: 0.4, j: 0, w: 0.25 }); if (i === 1) loadRace(nextCourse()); else { if (game !== "mission") loadMission(Math.min(mi, unlock), true); msg = `${TH.name} · 미션 ${mi + 1} "${MISSIONS[mi].name}"`; msgT = 4; inv = 2.5; } };
             function menuDraw() {
                 ctx.fillStyle = HQ ? "#0b0a1480" : "#0b0a14cc"; ctx.fillRect(0, 0, VW, VH);
                 if (lob) { netDraw(); return; }
@@ -2134,13 +2298,14 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     txt(`${i + 1}. ${cd[0]}`, x + w / 2, y + 12, on ? cd[4] : P.ink, 18, "center", true); txt(cd[1], x + w / 2, y + 46, P.ink, 9, "center"); txt(cd[2], x + w / 2, y + 62, P.dim, 8, "center"); txt(cd[3], x + w / 2, y + 90, P.yellow, 9, "center"); });
                 txt("← → 고르기 · Enter / Space 시작 · 마우스로 눌러도 됩니다", VW / 2, 236, Math.floor(t * 2) % 2 ? P.white : P.dim, 10, "center", true);
                 txt(`기체(V): ${SHIPS[ship].name} · 나무(G): ${TREE_K < 1 ? "적게" : "많이"} · 그래픽(T): ${HQ ? "고화질" : "픽셀"}`, VW / 2, 256, P.dim, 9, "center");
+                txt(`소리: 배경음(K) ${SND.VNAME[vMus]} · 효과음(J) ${SND.VNAME[vFx]}`, VW / 2, 270, P.dim, 9, "center");
             }
             try { loadMission(unlock, true); menu = true; } catch (err) { return fail("세계 만들기 실패: " + String(err.message || err).slice(0, 40)); }
             raf = requestAnimationFrame(loop);
 
             function barrelRoll() {
                 if (craft !== 0 || mode !== "air" || roll360 || rollCd > 0) return;
-                roll360 = { t: 0, dir: (keys.ArrowLeft || keys.a) ? -1 : 1 }; rollCd = 1.4; api.sfx("rotate");
+                roll360 = { t: 0, dir: (keys.ArrowLeft || keys.a) ? -1 : 1 }; rollCd = 1.4; SND.fx("roll", { v: 0.6 });
             }
             const menuAt = () => (NET ? (mx < -0.28 ? 0 : mx < 0.28 ? 1 : 2) : mx < 0 ? 0 : 1);
             const onMove = (e) => { const rc = c.getBoundingClientRect(); if (!rc.width) return; mx = ((e.clientX - rc.left) / rc.width) * 2 - 1; my = ((e.clientY - rc.top) / rc.height) * 2 - 1; mouseT = t; if (menu && !lob) menuSel = menuAt(); };
@@ -2150,42 +2315,43 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             c.addEventListener("mousemove", onMove); c.addEventListener("mousedown", onDown); window.addEventListener("mouseup", onUp); c.addEventListener("contextmenu", onCtx);
             const GAMEKEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Shift", "Enter"];
             const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
-            const pick = (i) => { if (i === 0 || ammo[i] > 0) { wi = i; api.sfx("click"); } else { msg = `${WEAPONS[i].name} 탄약 없음`; msgT = 0.8; api.sfx("error"); } };
+            const pick = (i) => { if (i === 0 || ammo[i] > 0) { wi = i; SND.fx("nav", { v: 0.3 }); } else { msg = `${WEAPONS[i].name} 탄약 없음`; msgT = 0.8; SND.fx("no", { v: 0.35, j: 0 }); } };
             const inst = {
                 join(code) { if (!NET || !/^[0-9]{4}$/.test(code)) return; netLeave(); if (!menu) loadRace(rc); menu = true; menuSel = 2; keys = {}; lob = { scr: "home", code: "", err: "", busy: false }; netEnter(NET.join(code, ship)); },
                 open: (i) => (i >= MISSIONS.length ? courseOpen(i - MISSIONS.length) : canPlay(i)),
-                buttons: [{ label: "처음 화면", key: "b", title: "B · 모드 고르기" }, { label: "시점 바꾸기", key: "c", title: "C" }, { label: "기체 바꾸기", key: "v", title: "V · 팔콘 / 스트라이커 / 스왈로" }, { label: "무기", key: "z", title: "Z · 1~5" }, { label: "나무 적게", key: "g", title: "G · 느린 PC 용", on: () => TREE_K < 1 }, { label: "고화질", key: "t", title: "T · 고화질 / 픽셀 화면", on: () => HQ }, { label: "단축키 설명", key: "h", title: "H · 화면 오른쪽 설명 켜기/끄기", on: () => keyHelp }, { label: "멈춤", key: "p", title: "P", on: () => paused }],
+                buttons: [{ label: "처음 화면", key: "b", title: "B · 모드 고르기" }, { label: "시점 바꾸기", key: "c", title: "C" }, { label: "기체 바꾸기", key: "v", title: "V · 팔콘 / 스트라이커 / 스왈로" }, { label: "무기", key: "z", title: "Z · 1~5" }, { label: "나무 적게", key: "g", title: "G · 느린 PC 용", on: () => TREE_K < 1 }, { label: "고화질", key: "t", title: "T · 고화질 / 픽셀 화면", on: () => HQ }, { label: "배경음", key: "k", title: "K · 배경음 크기: 보통 → 작게 → 끔 → 크게", on: () => vMus > 0 }, { label: "효과음", key: "j", title: "J · 효과음 · 엔진 소리 크기", on: () => vFx > 0 }, { label: "단축키 설명", key: "h", title: "H · 화면 오른쪽 설명 켜기/끄기", on: () => keyHelp }, { label: "멈춤", key: "p", title: "P", on: () => paused }],
                 choice: { label: "미션/코스", items: [...MISSIONS.map((m, i) => `${i + 1}. ${THEMES[m.p].name.split(" ")[0]} · ${m.name}`), ...COURSES.map((co, i) => `경주 ${i + 1}. ${THEMES[co.p].name.split(" ")[0]} · ${co.name}`)], get: () => (game === "race" ? MISSIONS.length + rc : mi),
-                    set: (i) => { netLeave(); menu = false; if (i >= MISSIONS.length) { const ci = i - MISSIONS.length; if (!courseOpen(ci)) { msg = `경주 ${ci + 1} 은 잠겨 있습니다 (앞 코스에서 동메달 이상을 따면 열림)`; msgT = 2.5; api.sfx("error"); return; } paused = false; loadRace(ci); return; } if (!canPlay(i)) { msg = `미션 ${i + 1} 은 아직 잠겨 있습니다 (앞 미션을 끝내면 열림)`; msgT = 2; api.sfx("error"); return; } paused = false; loadMission(i, true); } },
+                    set: (i) => { netLeave(); menu = false; if (i >= MISSIONS.length) { const ci = i - MISSIONS.length; if (!courseOpen(ci)) { msg = `경주 ${ci + 1} 은 잠겨 있습니다 (앞 코스에서 동메달 이상을 따면 열림)`; msgT = 2.5; SND.fx("no", { v: 0.35, j: 0 }); return; } paused = false; loadRace(ci); return; } if (!canPlay(i)) { msg = `미션 ${i + 1} 은 아직 잠겨 있습니다 (앞 미션을 끝내면 열림)`; msgT = 2; SND.fx("no", { v: 0.35, j: 0 }); return; } paused = false; loadMission(i, true); } },
                 choice2: { label: "모드", items: ["미션", "경주"], get: () => (game === "race" ? 1 : 0), set: (i) => { netLeave(); menu = false; paused = false; if (i === 1) loadRace(rc); else loadMission(Math.min(mi, unlock), true); } },
                 key(e) {
                     const k = norm(e.key); if (GAMEKEYS.includes(e.key) && e.preventDefault) e.preventDefault();
-                    if (menu && lob) { if (e.preventDefault) e.preventDefault(); if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); api.sfx("click"); } else netKey(k); return; }
+                    if ((k === "k" || k === "j") && !e.ctrlKey) { if (!e.repeat) volKey(k); return; }
+                    if (menu && lob) { if (e.preventDefault) e.preventDefault(); if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); SND.fx("nav", { v: 0.3 }); } else netKey(k); return; }
                     if (menu) {
                         const last = NET ? 2 : 1;
-                        if (k === "ArrowLeft" || k === "a") { menuSel = Math.max(0, menuSel - 1); api.sfx("click"); }
-                        else if (k === "ArrowRight" || k === "d") { menuSel = Math.min(last, menuSel + 1); api.sfx("click"); }
+                        if (k === "ArrowLeft" || k === "a") { menuSel = Math.max(0, menuSel - 1); SND.fx("nav", { v: 0.3 }); }
+                        else if (k === "ArrowRight" || k === "d") { menuSel = Math.min(last, menuSel + 1); SND.fx("nav", { v: 0.3 }); }
                         else if (k === "1" || k === "2" || (k === "3" && NET)) menuGo(Number(k) - 1);
                         else if (k === "Enter" || k === " ") menuGo(menuSel);
-                        else if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); api.sfx("click"); }
+                        else if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); SND.fx("nav", { v: 0.3 }); }
                         else if (k === "g") { TREE_K = TREE_K < 1 ? 1 : 0.35; saveOpts(); if (game === "race") loadRace(rc); else loadMission(mi, true); menu = true; }
-                        else if (k === "t" && HR) { gfx = !HQ; setGfx(gfx); saveOpts(); api.sfx("click"); if (game === "race") loadRace(rc); else loadMission(mi, true); menu = true; }
+                        else if (k === "t" && HR) { gfx = !HQ; setGfx(gfx); saveOpts(); SND.fx("nav", { v: 0.3 }); if (game === "race") loadRace(rc); else loadMission(mi, true); menu = true; }
                         return;
                     }
                     if (netRace) {   // 대전 중에는 다시 시작 · 멈춤이 없다
-                        if (k === "b") { netLeave(); menu = true; menuSel = 2; keys = {}; loadRace(rc); api.sfx("click"); return; }
+                        if (k === "b") { netLeave(); menu = true; menuSel = 2; keys = {}; loadRace(rc); SND.fx("nav", { v: 0.3 }); return; }
                         if (k === "Enter" && mode === "done" && doneT > 1) { netBack(); return; }
                         if (k === " " && mode === "done") { if (doneT > 0.8 && !e.repeat) specNext(); return; }
                         if (["t", "g", "v", "p", "n", "Enter"].includes(k)) return;
                     }
-                    if (k === "t") { gfx = !HQ; if (gfx && !HR) { gfx = false; msg = "이 PC 에서는 고화질을 쓸 수 없습니다"; msgT = 2.5; return; } setGfx(gfx); saveOpts(); api.sfx("click"); if (game === "race") loadRace(rc); else loadMission(mi, false); msg = HQ ? "그래픽: 고화질" : "그래픽: 픽셀"; msgT = 2.5; return; }
-                    if (k === "h") { keyHelp = !keyHelp; saveOpts(); api.sfx("click"); return; }
-                    if (k === "b") { menu = true; menuSel = game === "race" ? 1 : 0; keys = {}; api.sfx("click"); return; }
-                    if (k === "c") { cam = (cam + 1) % 3; camPos = null; api.sfx("click"); return; }
+                    if (k === "t") { gfx = !HQ; if (gfx && !HR) { gfx = false; msg = "이 PC 에서는 고화질을 쓸 수 없습니다"; msgT = 2.5; return; } setGfx(gfx); saveOpts(); SND.fx("nav", { v: 0.3 }); if (game === "race") loadRace(rc); else loadMission(mi, false); msg = HQ ? "그래픽: 고화질" : "그래픽: 픽셀"; msgT = 2.5; return; }
+                    if (k === "h") { keyHelp = !keyHelp; saveOpts(); SND.fx("nav", { v: 0.3 }); return; }
+                    if (k === "b") { menu = true; menuSel = game === "race" ? 1 : 0; keys = {}; SND.fx("nav", { v: 0.3 }); return; }
+                    if (k === "c") { cam = (cam + 1) % 3; camPos = null; SND.fx("nav", { v: 0.3 }); return; }
                     if (k === "p") { if (mode === "air" || mode === "tunnel") paused = !paused; return; }
-                    if (k === "z") { for (let d = 1; d <= 5; d++) { const j = (wi + d) % 5; if (j === 0 || ammo[j] > 0) { wi = j; break; } } api.sfx("click"); return; }
+                    if (k === "z") { for (let d = 1; d <= 5; d++) { const j = (wi + d) % 5; if (j === 0 || ammo[j] > 0) { wi = j; break; } } SND.fx("nav", { v: 0.3 }); return; }
                     if (k === "r") { barrelRoll(); return; }
-                    if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); api.sfx("click"); if (game === "race") { loadRace(rc); msg = `기체: ${SHIPS[ship].name} — 처음부터 다시`; } else msg = `기체: ${SHIPS[ship].name}`; msgT = 2.5; return; }
+                    if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); SND.fx("nav", { v: 0.3 }); if (game === "race") { loadRace(rc); msg = `기체: ${SHIPS[ship].name} — 처음부터 다시`; } else msg = `기체: ${SHIPS[ship].name}`; msgT = 2.5; return; }
                     if (k === "g") { TREE_K = TREE_K < 1 ? 1 : 0.35; saveOpts(); if (game === "race") loadRace(rc); else loadMission(mi, false); msg = TREE_K < 1 ? "나무 적게 (느린 PC 용)" : "나무 많이"; msgT = 2.5; return; }
                     if (k === "n" && mode === "done" && doneT > 1 && game === "race" && rc + 1 < COURSES.length && courseOpen(rc + 1)) { loadRace(rc + 1); return; }
                     if (k >= "1" && k <= "5") { pick(Number(k) - 1); return; }
@@ -2194,9 +2360,9 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (!e.repeat && e.type !== "keydown") setTimeout(() => { keys[k] = false; }, 150);   // 버튼처럼 한 번만 눌린 키(자동 검사 등)
                 },
                 keyup(e) { keys[norm(e.key)] = false; },
-                _dbg: () => ({ get room() { return room; }, get lob() { return lob; }, get netRace() { return netRace; }, get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; topYaw = null; present(F0); }, get keys() { return keys; }, get enemies() { return enemies; }, get camPos() { return camPos; }, get shield() { return shield; }, addDrone(p, f) { enemies.push({ p, f, cd: 9, hp: 3 }); }, setHit(a) { hitDir = { a, t }; }, draw() { present(F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, get cam() { return cam; }, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
+                _dbg: () => ({ SND, soundStep,  get room() { return room; }, get lob() { return lob; }, get netRace() { return netRace; }, get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; topYaw = null; present(F0); }, get keys() { return keys; }, get enemies() { return enemies; }, get camPos() { return camPos; }, get shield() { return shield; }, addDrone(p, f) { enemies.push({ p, f, cd: 9, hp: 3 }); }, setHit(a) { hitDir = { a, t }; }, draw() { present(F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, get cam() { return cam; }, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
                 stop() {
-                    netLeave(); cancelAnimationFrame(raf); raf = 0; api.musicStop();
+                    netLeave(); cancelAnimationFrame(raf); raf = 0; SND.stop();
                     c.removeEventListener("mousemove", onMove); c.removeEventListener("mousedown", onDown); window.removeEventListener("mouseup", onUp); c.removeEventListener("contextmenu", onCtx);
                     try { const ext = gl.getExtension("WEBGL_lose_context"); if (ext) ext.loseContext(); } catch { /* 무시 */ }
                 },
