@@ -37,7 +37,7 @@
         const zap = (f0, f1, d, sat, nz) => () => { const a = OSC(), b = OSC(), c = OSC(), f = SVF(0.9); return (t) => { const q = f1 + (f0 - f1) * ex(t, d * 0.28), s = a(q, 1) * 0.5 + b(q * 1.007, 1) * 0.5 + c(q * 0.5) * 0.9; return at(t, 0.0015) * (Math.tanh(f(s * sat, 700 + q * 3.2, 0)) * ex(t, d * 0.42) + rnd() * ex(t, 0.006) * nz + Math.sin(TAU * 95 * t) * ex(t, 0.035) * 0.55); }; };
         const wind = (dur, f0, f1, q, sh) => () => { const f = SVF(q), g = SVF(0.7); return (t) => { const u = t / dur, w = rnd(); return (f(w, f0 + (f1 - f0) * u, 1) + g(w, 260, 0) * 0.5) * sh(u); }; };
         const FX = {
-            laser: [0.2, zap(2300, 360, 0.2, 1.6, 0.35)], spread: [0.28, zap(1500, 170, 0.28, 2.6, 0.7)], eshot: [0.3, zap(900, 130, 0.3, 2.2, 0.2)], turret: [0.45, () => { const z = zap(520, 70, 0.4, 3, 1)(), b = boom(0.5, 2600, 70, 0.6)(); return (t) => z(t) * 0.6 + b(t) * 0.8; }],
+            laser: [0.14, zap(1150, 260, 0.13, 1, 0.06)], spread: [0.2, zap(820, 150, 0.18, 1.3, 0.12)], eshot: [0.24, zap(620, 130, 0.22, 1.3, 0.05)], turret: [0.45, () => { const z = zap(520, 70, 0.4, 3, 1)(), b = boom(0.5, 2600, 70, 0.6)(); return (t) => z(t) * 0.6 + b(t) * 0.8; }],
             plasma: [0.6, () => { const a = OSC(), b = OSC(), l = OSC(), f = SVF(2.4); return (t) => { const v = l(26 - t * 20), q = 210 - 110 * t; return Math.tanh(f(a(q, 1) + b(q * 1.5, 1) * 0.6 + rnd() * 0.25, 900 + 700 * v * ex(t, 0.3), 0) * 1.6) * at(t, 0.01) * ex(t, 0.17); }; }],
             missile: [1.5, () => { const f = SVF(1), g = SVF(0.7), h = SVF(3); let b = 0; return (t) => { const w = rnd(); b = b * 0.98 + w * 0.15; return Math.tanh(1.5 * (f(w, 500 + 2600 * at(t, 0.12) * ex(t, 0.7), 1) + g(b * 3, 330, 0) + h(w, 3200 - 1500 * t, 1) * 0.25)) * at(t, 0.02) * ex(t, 0.42) + w * ex(t, 0.01) * 0.6; }; }],
             boomS: [1.5, boom(1.5, 5200, 88, 0.9)], boomM: [2.3, boom(2.3, 4600, 70, 1)], boomL: [3.6, boom(3.8, 4000, 54, 1.1)],
@@ -216,6 +216,7 @@
     const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
     // ---------------------------------------------------------------- 행성 (색 · 지형 성격)
+    const PAGE = { n: "home", at: 0 };   // 화면 크기가 바뀌어 다시 열릴 때 보던 메뉴를 기억
     const THEMES = [
         { name: "노을 행성 아우라", hor: [0.98, 0.72, 0.55], mid: [0.82, 0.55, 0.72], top: [0.33, 0.36, 0.72], fog: [0.96, 0.72, 0.6], amb: [0.44, 0.38, 0.6], sunc: [1, 0.8, 0.6], sun: [-0.55, 0.24, -0.8],
             sh: "#6fe0d6", mid2: "#2fb4c8", deep: "#246aa8", lava: 0, sand: "#f0d09a", land: ["#e8763a", "#d4503c", "#f0b24a", "#79b25c", "#5a9a56", "#e89a4a"], rock: ["#8c6a5c", "#6f5a5e"], snow: "#f6f1f7",
@@ -1124,12 +1125,9 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
 
     GameHub.register({
         id: "skyflight", name: "스카이 벨로시티", group: "액션", desc: "행성 10곳 미션 · 경주 모드 · 터널 · 보스 3D 비행 슈팅",
-        help: "<b>소리</b>: <b>K</b> 배경음 크기 · <b>J</b> 효과음(엔진 포함) 크기 · <b>M</b> 모두 끄기<br>처음 화면에서 <b>모드</b>(미션 / 경주)를 고릅니다 (<b>B</b>: 처음 화면으로 · <b>H</b>: 화면 오른쪽 단축키 설명 켜기/끄기). <b>기체 3종</b> (<b>V</b>): 팔콘(균형) · 스트라이커(빠르지만 둔함) · 스왈로(느리지만 잘 돎) · <b>R</b> 배럴 롤 · <b>G</b> 나무 적게(느린 PC) · <b>T</b> 그래픽(고화질 / 픽셀)<br>" +
-            "<b>← →</b> 돌기 · <b>↓</b> 올라가기(기수 올리기) · <b>↑</b> 내려가기 · <b>Shift</b> 가속 · <b>Space</b> 쏘기 · <b>F</b> 날개 미사일(4발 · 재충전) · <b>1~5 / Z</b> 무기 · <b>C</b> 시점 (뒤에서 / 조종석 / 위에서 2D) · <b>X</b> 누르는 동안 뒤 보기 · <b>P</b> 멈춤<br>" +
-            "<b>마우스</b>: 화면 가운데에서 떨어진 만큼 돌기·오르내리기 · 왼쪽 버튼 쏘기 · 오른쪽 버튼 미사일 (Shift+오른쪽: 배럴 롤)<br>" +
-            "<b>모드</b> (위 막대): <b>미션</b> 행성 10곳 × 미션 3개 (노을 · 설원 · 밀림 · 사막 · 바다 · 단풍 · 늪 · 수정 · 밤 · 화산) / <b>경주</b> 행성마다 코스 1개 — 링을 차례로 지나 3바퀴, 경쟁기 6대와 겨룹니다(바로 뒤에 붙으면 연료가 참 · 부딪히면 느려짐). 활주로에서 이륙해 출발합니다. 링마다, 그리고 땅·물 가까이 낮게 날면 애프터버너가 찹니다. 다리 밑 통과 · 저공 구간이 있습니다. 부딪히면 속도만 줄어듭니다. 기록에 따라 금·은·동 메달, 동메달 이상이면 다음 코스가 열립니다. 최고 기록은 반투명 고스트로 함께 납니다.<br>" +
-            "미션: 위쪽 <b>목표</b>를 차례로 끝내고 초록 피라미드 <b>탈출 지점</b>으로 (Enter: 다음 미션). 시간 제한 없음.<br>" +
-            "<b>터널 문</b>으로 들어가면 땅속 관을 앞으로만 날며 장애물을 피합니다. 부순 적에서 아이템(실드 · 연료 · 탄약). 실드 0 → 점수 -200, 그 자리에서 바로 다시 출격 (목숨 없음). 위에서(2D)는 고도 자동 · ↑ ↓ 가 빠르게/느리게.",
+        help: "처음 화면에서 <b>미션 · 경주</b>를 고릅니다. 비행 중 <b>P</b> 를 누르면 멈춤 메뉴가 나오고, 거기서 설정과 조작법을 볼 수 있습니다.<br>" +
+            "<b>← →</b> 돌기 · <b>↓</b> 올라가기 · <b>↑</b> 내려가기 · <b>Shift</b> 가속 · <b>Space</b> 쏘기 · <b>F</b> 미사일 · <b>1~5</b> 무기 · <b>R</b> 구르기 · <b>C</b> 시점 · <b>X</b> 뒤 보기 · <b>K J</b> 배경음 · 효과음 크기 · <b>M</b> 모두 끄기<br>" +
+            "<b>미션</b>: 화면 위 목표를 차례로 끝냅니다. 실드가 0 이 되면 점수가 200 줄고 그 자리에서 다시 출격합니다.<br><b>경주</b>: 링을 차례로 지나 3바퀴. 낮게 날거나 상대 뒤에 붙으면 연료가 찹니다.",
         credits: "그림 · 소리 · 지형 · 기체 모두 코드로 만들었습니다 (외부 그림 · 소리 · 라이브러리 없음). 고전 게임의 미션 비행 방식과 링 경주 방식을 참고해 새로 만들었습니다. 제작: hunterkmyp · Claude",
         icon,
         start(api) {
@@ -1140,7 +1138,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const gc = document.createElement("canvas"); gc.width = Math.round(VW * Math.sqrt(3)); gc.height = Math.round(VH * Math.sqrt(3));   // 3D 해상도: 화소 3배
             const gl = gc.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" }) || gc.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: false });
             const FONT = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
-            const txt = (t, x, y, col, size = 11, al = "left", b) => { size = Math.max(6, size); ctx.font = `${b ? "bold " : ""}${size}px ${FONT}`; ctx.textAlign = al; ctx.textBaseline = "top"; if (HQ) { const s0 = ctx.strokeStyle, w0 = ctx.lineWidth; ctx.strokeStyle = "rgba(10,8,20,.6)"; if (col === P.dim) col = "#d6cfe6"; ctx.lineWidth = Math.max(1, size * 0.11); ctx.lineJoin = "round"; ctx.strokeText(t, x, y); ctx.lineWidth = w0; ctx.strokeStyle = s0; } ctx.fillStyle = col; ctx.fillText(t, x, y); };
+            const txt = (t, x, y, col, size = 11, al = "left", b) => { size = Math.max(6, size); ctx.font = `${b ? "bold " : ""}${size}px ${FONT}`; ctx.textAlign = al; ctx.textBaseline = "top"; if (col === P.dim) col = "#d6dee8"; const o = Math.max(0.5, size * 0.07); ctx.fillStyle = "rgba(6,12,22,.62)"; ctx.fillText(t, x + o, y + o); ctx.fillText(t, x - o * 0.4, y + o * 0.6); ctx.fillStyle = col; ctx.fillText(t, x, y); };
             const fail = (t) => { ctx.fillStyle = P.bg; ctx.fillRect(0, 0, VW, VH); txt(t, VW / 2, VH / 2 - 6, P.ink, 11, "center"); return { stop() {}, key() {} }; };
             if (!gl) return fail("이 PC 에서는 3D(WebGL)를 쓸 수 없습니다");
             let G, sp; const M = {};
@@ -1494,27 +1492,6 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     } }
                 }
             }
-            function netDraw() {
-                const L = lob, mid = VW / 2;
-                txt("실시간 대전", mid, 34, P.mint, 24, "center", true);
-                if (L.scr === "home") {
-                    txt("1  방 만들기", mid, 100, P.white, 16, "center", true); txt("2  방 번호로 들어가기", mid, 128, P.white, 16, "center", true);
-                    txt("화면 아래 '순위 닉네임' 칸의 이름이 상대에게 보입니다", mid, 176, P.dim, 9, "center"); if (!window.SKY_TOUCH) txt("B: 뒤로", mid, 236, P.dim, 10, "center");
-                } else if (L.scr === "code") {
-                    txt("친구에게 받은 방 번호 4자리를 누르세요", mid, 90, P.ink, 11, "center");
-                    txt((L.code + "____").slice(0, 4).split("").join(" "), mid, 120, P.yellow, 30, "center", true);
-                    if (!window.SKY_TOUCH) txt("Enter: 들어가기 · Backspace: 지우기 · B: 뒤로", mid, 236, P.dim, 10, "center");
-                } else if (room) {
-                    const v = room.view(), co = COURSES[v.course % COURSES.length];
-                    txt(`방 번호 ${room.code}`, mid, 68, P.yellow, 20, "center", true);
-                    txt(`${v.host ? "◀ " : ""}코스 ${(v.course % COURSES.length) + 1}. ${THEMES[co.p].name.split(" ")[0]} · ${co.name}${v.host ? " ▶" : ""}`, mid, 96, P.cyan, 11, "center", true);
-                    for (let i = 0; i < 4; i++) { const q = v.players[i]; txt(q ? `${i + 1}. ${q.name}${q.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""} · ${q.w}승${q.f && q.f.n === v.rn && v.rn ? ` · 지난 판 ${fmtT(q.f.t / 1000)}` : ""}` : `${i + 1}. 빈자리`, mid, 120 + i * 14, q ? (q.me ? P.yellow : P.white) : P.dim, 11, "center", !!q); }
-                    txt(`컴퓨터 경쟁기 ${7 - Math.max(1, v.players.length)}대가 함께 달립니다`, mid, 182, P.dim, 9, "center");
-                    txt(v.host ? (v.players.length < 2 ? "친구에게 방 번호를 알려 주세요" : "Enter: 출발") : "방장이 출발시키기를 기다립니다", mid, 206, Math.floor(t * 2) % 2 ? P.white : P.dim, 12, "center", true);
-                    if (!window.SKY_TOUCH) txt(`${v.host ? "← →: 코스 · " : ""}V: 기체 (${SHIPS[ship].name.split(" ")[0]}) · B: 나가기`, mid, 236, P.dim, 10, "center");
-                }
-                if (L.busy) txt("연결 중…", mid, 256, P.cyan, 10, "center"); else if (L.err) txt(L.err, mid, 256, P.red, 10, "center", true);
-            }
             function beginGoal() {
                 const g = goals[gi]; if (!g) return;
                 if (g.type === "kill") g.k0 = kills;
@@ -1577,7 +1554,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             function hit(tg, dmg) {
                 const o = tg.o; if (o.hp <= 0) return; o.hp -= dmg;
-                if (o.hp > 0) { explode(tg.p, ["#ffb86b", "#fff2a8"], 4, 25); SND.fx("tick", { v: 0.4, p: tg.p, j: 0.15 }); return; }
+                if (o.hp > 0) { explode(tg.p, ["#ffb86b", "#fff2a8"], 4, 25); SND.fx("tick", { v: 0.14, p: tg.p, j: 0.15 }); return; }
                 if (tg.kind === "drone") { score += 150; kills++; explode(o.p, ["#b58cff", "#ff6b81", "#ffd479", "#fff2a8"], 22, 70); SND.fx("boomM", { v: 0.8, p: o.p, w: 0.25, j: 0.12, duck: 0.2 }); drop(o.p, 0.4); }
                 else if (tg.kind === "turret") {
                     score += 200; explode(o.c, ["#ff6b81", "#ffb86b", "#5b3f80", "#fff2a8"], 26, 80); SND.fx("boomM", { v: 0.95, p: o.c, w: 0.3, r: 0.88, j: 0.1, duck: 0.3 }); drop([o.c[0], o.c[1] + 10, o.c[2]], 0.5);
@@ -1619,16 +1596,16 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const w = WEAPONS[wi]; if (ammo[wi] <= 0) { wi = 0; return; }
                 if (ammo[wi] !== Infinity) ammo[wi]--;
                 const base = V.add(pl.p, V.mul(F.f, 6)), sp0 = pl.speed;
-                if (wi === 0) { SND.fx("laser", { v: 0.24, j: 0.05 }); for (const s of [-1, 1]) bullets.push({ p: V.add(base, V.mul(F.r, s * 3)), v: V.mul(F.f, sp0 + 520), life: 1.3, mine: true, dmg: 1, col: w.col, size: 1.6 }); }
-                else if (wi === 1) { SND.fx("spread", { v: 0.34, j: 0.05 }); for (const s of [-1, 0, 1]) bullets.push({ p: base.slice(), v: V.mul(V.norm(V.add(F.f, V.mul(F.r, s * 0.06))), sp0 + 480), life: 1.2, mine: true, dmg: 1.5, col: w.col, size: 2 }); }
-                else if (wi === 2) { SND.fx("plasma", { v: 0.48, w: 0.15 }); bullets.push({ p: base.slice(), v: V.mul(F.f, sp0 + 330), life: 2.2, mine: true, dmg: 4, splash: 32, col: w.col, size: 2.6 }); }
+                if (wi === 0) { SND.fx("laser", { v: 0.075, j: 0.05 }); for (const s of [-1, 1]) bullets.push({ p: V.add(base, V.mul(F.r, s * 3)), v: V.mul(F.f, sp0 + 520), life: 1.3, mine: true, dmg: 1, col: w.col, size: 1.6 }); }
+                else if (wi === 1) { SND.fx("spread", { v: 0.11, j: 0.05 }); for (const s of [-1, 0, 1]) bullets.push({ p: base.slice(), v: V.mul(V.norm(V.add(F.f, V.mul(F.r, s * 0.06))), sp0 + 480), life: 1.2, mine: true, dmg: 1.5, col: w.col, size: 2 }); }
+                else if (wi === 2) { SND.fx("plasma", { v: 0.15, w: 0.15 }); bullets.push({ p: base.slice(), v: V.mul(F.f, sp0 + 330), life: 2.2, mine: true, dmg: 4, splash: 32, col: w.col, size: 2.6 }); }
                 else if (wi === 3) {
-                    SND.fx("missile", { v: 0.5, w: 0.15 }); let best = null, bd = 1e9;
+                    SND.fx("missile", { v: 0.17, w: 0.15 }); let best = null, bd = 1e9;
                     for (const tg of targets()) { const d = V.sub(tg.p, pl.p), l = V.len(d); if (l < 1100 && V.dot(V.norm(d), F.f) > 0.55 && l < bd) { bd = l; best = tg.o; } }
                     bullets.push({ p: base.slice(), v: V.mul(F.f, sp0 + 200), life: 4, mine: true, dmg: 5, splash: 18, homing: best, col: w.col, size: 2.4 });
                 }
                 else if (wi === 4) {   // 섬멸탄: 둘레 900 안의 적을 한꺼번에
-                    SND.fx("boomL", { v: 1, r: 0.7, w: 0.5, duck: 0.8 }); flashT = 0.8; msg = "섬멸탄!"; msgT = 1.2;
+                    SND.fx("boomL", { v: 0.6, r: 0.7, w: 0.5, duck: 0.8 }); flashT = 0.8; msg = "섬멸탄!"; msgT = 1.2;
                     for (const tg of targets()) if (V.len(V.sub(tg.p, pl.p)) < 900) hit(tg, tg.kind === "boss" ? 25 : 99);
                 }
                 if (ammo[wi] <= 0) { wi = 0; msg = `${w.name} 다 씀 → 레이저`; msgT = 1; }
@@ -1742,7 +1719,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                             e.p = V.add(e.p, V.mul(e.f, 78 * dt)); if (fl) e.p[1] += (pl.p[1] - e.p[1]) * Math.min(1, dt * 3);
                             const g2 = solidTop(e.p[0], e.p[2]); if (e.p[1] < g2 + 25) e.p[1] += (g2 + 25 - e.p[1]) * Math.min(1, dt * 4);
                             e.cd -= dt;
-                            if (e.cd <= 0 && dist < 520 && V.dot(e.f, V.norm(to)) > 0.75) { e.cd = 2.2 + Math.random(); const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * 0.9)), e.p)); if (fl) aim[1] = 0; bullets.push({ p: e.p.slice(), v: V.mul(V.norm(aim), 240), life: 3.5, mine: false, dmg: 8, col: "#ff6b81", size: 2.6 }); SND.fx("eshot", { v: 0.5, p: e.p, j: 0.08 }); }
+                            if (e.cd <= 0 && dist < 520 && V.dot(e.f, V.norm(to)) > 0.75) { e.cd = 2.2 + Math.random(); const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * 0.9)), e.p)); if (fl) aim[1] = 0; bullets.push({ p: e.p.slice(), v: V.mul(V.norm(aim), 240), life: 3.5, mine: false, dmg: 8, col: "#ff6b81", size: 2.6 }); SND.fx("eshot", { v: 0.2, p: e.p, j: 0.08 }); }
                             if (dist3(e.p, pl.p) < 9) { e.hp = 0; explode(e.p, ["#b58cff", "#ff6b81", "#ffd479"]); damage(20, "드론과 부딪혔습니다!"); }
                             if (dist > 1600) e.hp = -1;
                         }
@@ -1753,7 +1730,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                             const mz = [tu.p[0], tu.p[1] + 9, tu.p[2]], to = V.sub(pl.p, mz), dist = V.len(to);
                             if (dist > 1300) continue;
                             tu.yaw = Math.atan2(to[0], -to[2]); tu.pitch = Math.atan2(to[1], Math.hypot(to[0], to[2])); tu.cd -= dt;
-                            if (dist < 900 && tu.cd <= 0) { tu.cd = 1.8 + Math.random() * 1.2; const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * (dist / 300) * 0.8)), mz)); if (fl) aim[1] = 0; bullets.push({ p: V.add(mz, V.mul(aim, 9)), v: V.mul(V.norm(aim), 300), life: 4, mine: false, dmg: 12, col: "#ffb86b", size: 3.4 }); SND.fx("turret", { v: 0.6, p: mz, w: 0.2, j: 0.08 }); }
+                            if (dist < 900 && tu.cd <= 0) { tu.cd = 1.8 + Math.random() * 1.2; const aim = V.norm(V.sub(V.add(pl.p, V.mul(F.f, pl.speed * (dist / 300) * 0.8)), mz)); if (fl) aim[1] = 0; bullets.push({ p: V.add(mz, V.mul(aim, 9)), v: V.mul(V.norm(aim), 300), life: 4, mine: false, dmg: 12, col: "#ffb86b", size: 3.4 }); SND.fx("turret", { v: 0.26, p: mz, w: 0.2, j: 0.08 }); }
                         }
                         // 보스
                         if (boss) {
@@ -1762,8 +1739,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                             if (fl) boss.p[1] += (pl.p[1] - boss.p[1]) * Math.min(1, dt * 2);
                             const to = V.sub(pl.p, boss.p), dist = V.len(to); boss.f = V.norm(V.lerp(boss.f, V.norm(to), Math.min(1, dt * 1.5)));
                             boss.cd -= dt; boss.cd2 -= dt;
-                            if (dist < 1100 && boss.cd <= 0) { boss.cd = 1.1; for (const s of [-1, 0, 1]) { const b0 = basis(V.norm(to)); const aim = V.norm(V.add(V.norm(to), V.mul(b0.r, s * 0.08))); if (fl) aim[1] = 0; bullets.push({ p: V.add(boss.p, V.mul(boss.f, 14)), v: V.mul(V.norm(aim), 260), life: 4.5, mine: false, dmg: 10, col: "#ff6b81", size: 3.2 }); } SND.fx("eshot", { v: 0.6, p: boss.p, r: 0.75, w: 0.2 }); }
-                            if (dist < 1100 && boss.cd2 <= 0) { boss.cd2 = 4.5; bullets.push({ p: V.add(boss.p, [0, 8, 0]), v: V.mul(V.norm(to), 170), life: 6, mine: false, dmg: 18, seek: true, col: "#ffe27a", size: 3.6 }); SND.fx("missile", { v: 0.7, p: boss.p, r: 0.85, w: 0.2 }); }
+                            if (dist < 1100 && boss.cd <= 0) { boss.cd = 1.1; for (const s of [-1, 0, 1]) { const b0 = basis(V.norm(to)); const aim = V.norm(V.add(V.norm(to), V.mul(b0.r, s * 0.08))); if (fl) aim[1] = 0; bullets.push({ p: V.add(boss.p, V.mul(boss.f, 14)), v: V.mul(V.norm(aim), 260), life: 4.5, mine: false, dmg: 10, col: "#ff6b81", size: 3.2 }); } SND.fx("eshot", { v: 0.24, p: boss.p, r: 0.75, w: 0.2 }); }
+                            if (dist < 1100 && boss.cd2 <= 0) { boss.cd2 = 4.5; bullets.push({ p: V.add(boss.p, [0, 8, 0]), v: V.mul(V.norm(to), 170), life: 6, mine: false, dmg: 18, seek: true, col: "#ffe27a", size: 3.6 }); SND.fx("missile", { v: 0.32, p: boss.p, r: 0.85, w: 0.2 }); }
                             if (dist3(boss.p, pl.p) < 28) damage(25, "보스와 부딪혔습니다!");
                         }
                     }
@@ -1772,7 +1749,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 for (let k = 0; k < 4; k++) if (rails[k] > 0) rails[k] = Math.max(0, rails[k] - dt);
                 if (keys.f && live && game !== "race") {
                     keys.f = false; const k = rails.findIndex((x) => x === 0);
-                    if (k >= 0) { rails[k] = 3.5; const side = k % 2 ? 1 : -1, sp0 = V.add(V.add(pl.p, V.mul(F.r, side * (craft ? 3.6 : 5))), V.mul(F.u, -1)); SND.fx("missile", { v: 0.55, r: 1.1, w: 0.15 });
+                    if (k >= 0) { rails[k] = 3.5; const side = k % 2 ? 1 : -1, sp0 = V.add(V.add(pl.p, V.mul(F.r, side * (craft ? 3.6 : 5))), V.mul(F.u, -1)); SND.fx("missile", { v: 0.17, r: 1.1, w: 0.15 });
                         bullets.push({ p: sp0, v: V.mul(F.f, pl.speed + 340), life: 3.2, mine: true, dmg: 6, splash: 30, col: "#ffb86b", size: 2.4, smoke: true, rail: true }); }
                     else { msg = "미사일 재장전 중"; msgT = 0.6; }
                 }
@@ -1789,7 +1766,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (b.smoke && Math.random() < 0.85) parts.push({ p: b.p.slice(), v: [(Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4], life: 1.3, max: 1.3, c: hex("#d8d6e0"), s: 2.2, g: -4 });
                     if (b.mine) { for (const tg of TG) if (tg.o.hp > 0 && dist3(tg.p, b.p) < tg.r) { hit(tg, b.dmg); b.life = 0; break; } }
                     else if (!roll360 && dist3(pl.p, b.p) < (b.seek ? 7 : 5)) { b.life = 0; hitDir = { a: Math.atan2(-b.v[0], b.v[2]), t }; damage(b.dmg, b.seek ? "추적 미사일에 맞았습니다!" : "총알에 맞았습니다!"); }
-                    if (b.life <= 0 && b.splash) { explode(b.p, ["#ffb86b", "#fff2a8"], 10, 50); SND.fx("boomS", { v: 0.85, p: b.p, w: 0.25, j: 0.12, duck: 0.15 }); if (b.ground) impactFx(b.p); else if (mode === "air" && b.life <= 0 && b.rail && b.p[1] - ground(b.p[0], b.p[2]) < 30) impactFx([b.p[0], ground(b.p[0], b.p[2]), b.p[2]]); for (const tg of TG) if (tg.o.hp > 0 && V.len(V.sub(tg.p, b.p)) < b.splash) hit(tg, b.dmg * 0.6); }
+                    if (b.life <= 0 && b.splash) { explode(b.p, ["#ffb86b", "#fff2a8"], 10, 50); SND.fx("boomS", { v: 0.4, p: b.p, w: 0.25, j: 0.12, duck: 0.15 }); if (b.ground) impactFx(b.p); else if (mode === "air" && b.life <= 0 && b.rail && b.p[1] - ground(b.p[0], b.p[2]) < 30) impactFx([b.p[0], ground(b.p[0], b.p[2]), b.p[2]]); for (const tg of TG) if (tg.o.hp > 0 && V.len(V.sub(tg.p, b.p)) < b.splash) hit(tg, b.dmg * 0.6); }
                 }
                 bullets = bullets.filter((b) => b.life > 0);
                 // 아이템
@@ -2076,16 +2053,6 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const TOPK = 2.5, tk = (v) => (cam === 2 && mode !== "tunnel" ? v : 1);   // 위에서 볼 때 기체 · 적 · 총알을 키우는 배수
             let lookBack = false, topYaw = null, camT = 0, hitDir = null;
             function plate(x, y, w, h) { ctx.fillStyle = "rgba(8,12,22,.62)"; ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h - 5); ctx.lineTo(x + w - 5, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "rgba(127,227,240,.4)"; ctx.lineWidth = 0.7; ctx.stroke(); }
-            function flightPanel() {
-                const x = 8, h = game === "race" ? 40 : 56, y = VH - h - 8, w = 146, low = shield < 30, blink = Math.floor(t * 5) % 2, air = mode === "air" || mode === "done"; plate(x, y, w, h);
-                const meter = (yy, lab, v, c) => { T2(lab, x + 6, yy - 1.5, "#b9cbd8", 7); ctx.fillStyle = "#1a2c3a"; ctx.fillRect(x + 25, yy, 46, 5); ctx.fillStyle = c; ctx.fillRect(x + 25, yy, 46 * Math.max(0, Math.min(1, v)), 5); ctx.fillStyle = "#0a101c"; for (let k = 1; k < 10; k++) ctx.fillRect(x + 25 + 4.6 * k - 0.3, yy, 0.6, 5); };
-                meter(y + 8, "실드", shield / 100, low ? (blink ? "#ff5a5a" : "#7a2430") : "#5ff0a0"); meter(y + 20, "연료", boost, boost < 0.2 ? "#ff7a5a" : "#5fd0ff");
-                T2(String(Math.round(pl.speed)), x + 108, y + 3, keys.Shift && boost > 0.02 ? "#ff9a4a" : "#fff", 15, "right", true); T2("속도", x + 111, y + 10, "#b9cbd8", 7);
-                const alt = air ? Math.round(pl.p[1] - ground(pl.p[0], pl.p[2])) : 0; T2(air ? String(alt) : "–", x + 108, y + 21, air && cam !== 2 && lowAlt(alt) ? "#ff6b6b" : "#fff", 11, "right", true); T2(cam === 2 && air ? "고도 자동" : "고도", x + 111, y + 24.5, "#b9cbd8", 7);
-                if (game === "race") { const s2 = race.slip > 0 ? "뒤에 붙음: 연료 충전" : race.lowNow > 0 ? "저공: 연료 충전" : ""; T2(s2 || SHIPS[ship].name.split(" ")[0], x + 6, y + 30, s2 ? "#8dffb0" : "#9fb2c2", 6.6); return; }
-                ctx.fillStyle = "rgba(127,227,240,.2)"; ctx.fillRect(x + 5, y + 36, w - 10, 0.6); T2(`${wi + 1} ${WEAPONS[wi].name}`, x + 6, y + 41, WEAPONS[wi].col, 8.4, "left", true); T2(ammo[wi] === Infinity ? "∞" : String(ammo[wi]), x + 86, y + 41, "#fff", 8.4, "right", true);
-                T2("F", x + 94, y + 41.5, "#ffb86b", 7.4, "left", true); rails.forEach((v, i) => { const q = x + 102 + i * 9.6, f = 8 * (1 - v / 3.5); ctx.fillStyle = "#2a3340"; ctx.fillRect(q, y + 41, 6.6, 8); ctx.fillStyle = v === 0 ? "#ffb86b" : "#7d6248"; ctx.fillRect(q, y + 49 - f, 6.6, f); });
-            }
             function roundMap() {
                 const R = 33, cx = VW - R - 9, cy = VH - R - 9; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fillStyle = "#07131a"; ctx.fill(); ctx.clip(); const RG = mapBody(cx - R, cy - R, R * 2, R * 2, cx, cy, R, true); ctx.restore();
                 ctx.strokeStyle = "rgba(127,227,240,.75)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke(); const a = -pl.yaw - Math.PI / 2, nx = cx + Math.cos(a) * R, ny = cy + Math.sin(a) * R; ctx.fillStyle = "#07131a"; ctx.beginPath(); ctx.arc(nx, ny, 4.6, 0, 6.283); ctx.fill(); T2("북", nx, ny - 3.6, "#ff9a8a", 6.4, "center", true); T2(`${(RG / 1000).toFixed(1)}km`, cx, cy + R - 9, "#dbe8f0", 5.6, "center");
@@ -2117,7 +2084,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             function present(F) {   // 한 장 그리기 (X 를 누르는 동안 뒤 보기)
                 const c0 = cam; lookBack = !!keys.x && !menu && mode === "air" && cam !== 2; if (lookBack) cam = 0;
-                try { const VP = render(F); if (menu) menuDraw(); else hud(VP, F); } finally { if (lookBack) { camPos = null; cam = c0; } lookBack = false; }
+                try { const VP = render(F); if (!menu) hud(VP, F); } finally { if (lookBack) { camPos = null; cam = c0; } lookBack = false; }
             }
 
             const CY = () => (HQ ? 68 : 0);
@@ -2164,58 +2131,48 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     ctx.strokeStyle = `rgba(255,255,255,${(0.12 + Math.random() * 0.22) * Math.min(1, rush)})`; ctx.beginPath(); ctx.moveTo(VW / 2 + ca * r0, cy + sa * r0); ctx.lineTo(VW / 2 + ca * (r0 + l), cy + sa * (r0 + l)); ctx.stroke();
                 }
             }
+            // 비행 중 표시 (19차): 둥근 판 위에 큰 글씨, 한 곳에 한 가지 정보만
+            const pill = (x, y, w, h, a = 0.62) => { ctx.fillStyle = `rgba(11,22,38,${a})`; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 4) : ctx.rect(x, y, w, h); ctx.fill(); };
+            const meterBar = (x, y, w, h, v, col) => { ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(x, y, w, h); ctx.fillStyle = col; ctx.fillRect(x, y, w * Math.max(0, Math.min(1, v)), h); };
+            const wide = (s, z, b) => { ctx.font = `${b ? "bold " : ""}${z}px ${FONT}`; return ctx.measureText(s).width; };
+            function banner(s, y, col, z = 10) { const w = wide(s, z, true) + 18; pill(VW / 2 - w / 2, y, w, z + 8, 0.7); T2(s, VW / 2, y + 4, col, z, "center", true); }
             function raceHud(VP, onScr, edge) {
-                const top = cam === 1 ? 8 : 4, R = race.rings[race.ri];
-                if (mode === "air") { const q = proj(VP, R.p), dd = Math.round(V.len(V.sub(R.p, pl.p))); if (!onScr(q)) edge(q, P.yellow, dd + "m"); else txt(dd + "m", q.x, q.y + 26 * Math.min(1.5, 300 / Math.max(60, q.w)), P.yellow, 8, "center"); }
-                if (mode === "air" && race.rivals) {
-                    if (race.cd <= 0) for (const [d, r] of race.rivals.map((r) => [V.len(V.sub(r.p, pl.p)), r]).sort((a, b) => a[0] - b[0]).filter((q) => q[0] > 12 && q[0] < 900).slice(0, 3)) { const q = proj(VP, V.add(r.p, [0, 7, 0])); if (onScr(q)) txt(`${r.q.name} ${Math.round(d)}m`, q.x, q.y - 9, r.q.col, 7, "center"); }
-                    const up = race.up > 0;
-                    const SX = cam === 1 && HQ ? 40 : cam === 1 ? VW - 92 : 8, SY = cam === 1 && HQ ? 60 : cam === 1 ? 118 : 58; txt(`${race.place}위`, SX, SY, up ? P.mint : race.place <= 3 ? P.yellow : P.white, up ? 22 : 18, "left", true); txt(`/ ${race.rivals.length + 1}`, SX + 34, SY + 8, P.dim, 9);
-                    if (cam !== 1 && !lookBack && !window.SKY_TOUCH) standings().forEach((q, i) => txt(`${i + 1} ${q.name}`, 8, SY + 24 + i * 10, q.me ? P.yellow : q.col, 8, "left", q.me));
-                    if (race.slip > 0 && cam === 1) txt("뒤에 붙음 — 연료 충전", VW / 2, cam === 1 ? (HQ ? 196 : 144) : 94, P.mint, 9, "center", true);
-                }
-                const lap = Math.min(LAPS, race.laps.length + 1), cur = race.cd > 0 ? 0 : (mode === "done" ? race.fin : t - race.t0);
-                txt(`${lap}/${LAPS}바퀴 · 링 ${race.ri === 0 && race.passed ? race.rings.length : race.ri}/${race.rings.length}`, VW / 2, top, P.cyan, 10, "center", true);
-                txt(fmtT(cur), VW / 2, top + 13, P.white, 13, "center", true);
-                txt(`최고 ${fmtT(race.best)} · 최고 바퀴 ${fmtT(race.bestLap)}`, VW / 2, top + 30, P.dim, 8, "center");
-                const mt = medalT(rc), bm = medalOf(rc, race.best);
-                if (cam !== 1) { txt(`금 ${fmtT(mt[0])}`, 8, 8, MEDALC[3], 8); txt(`은 ${fmtT(mt[1])}`, 8, 18, MEDALC[2], 8); txt(`동 ${fmtT(mt[2])}`, 8, 28, MEDALC[1], 8); txt(`내 메달: ${MEDAL[bm]}`, 8, 38, MEDALC[bm], 8); }
-                else txt(`금 ${fmtT(mt[0])} · 은 ${fmtT(mt[1])} · 동 ${fmtT(mt[2])} · 내 메달: ${MEDAL[bm]}`, VW / 2, 50, MEDALC[bm || 2], 8, "center");
-                if (race.lowNow > 0 && mode === "air" && !HQ && cam === 1) txt("저공 비행 — 연료 충전", VW / 2, cam === 1 ? 132 : 70, P.mint, 9, "center", true);
-                if (race.low && mode === "air" && race.ri >= race.low[0] && race.ri <= race.low[1]) txt("▼ 저공 구간", VW / 2, cam === 1 ? 120 : 58, P.cyan, 9, "center", true);
-                if (race.brs.includes(race.ri) && mode === "air") txt("다리 밑으로!", VW / 2, cam === 1 ? 108 : 82, P.orange, 9, "center", true);
-                if (race.rank && race.rank.length && (race.cd > 0 || mode === "done")) { const x0 = 8, y0 = cam === 1 ? 52 : mode === "done" ? 60 : 162; txt("온라인 순위", x0, y0, P.cyan, 8, "left", true); race.rank.slice(0, 5).forEach((q, i) => txt(`${i + 1}. ${String(q.name).slice(0, 8)} ${fmtT(q.time)}`, x0, y0 + 10 + i * 10, P.ink, 8)); }
-                race.laps.forEach((x, i) => txt(`${i + 1}바퀴 ${fmtT(x)}`, VW - 8, (cam === 1 ? 40 : 16) + i * 10, P.ink, 8, "right"));
-                if (race.cd > 0) txt(String(Math.ceil(race.cd)), VW / 2, VH / 2 - 40, P.yellow, 34, "center", true);
-                if (mode === "done" && netRace && netRace.spec) {
-                    txt(`관전: ${netRace.spec.q.name}`, VW / 2, 46, P.mint, 13, "center", true);
-                    txt(window.SKY_TOUCH ? "관전: 다음 · 확인: 대기실" : "Space: 다음 · Enter: 대기실", VW / 2, 62, P.ink, 9, "center");
-                } else if (mode === "done") {
-                    if (netRace && specList().length) txt(window.SKY_TOUCH ? "관전 버튼: 남은 사람 보기" : "Space: 남은 사람 관전", VW / 2, 50, P.mint, 9, "center", true);
-                    ctx.fillStyle = "#000000aa"; ctx.fillRect(VW / 2 - 152, 60, 304, 120);
-                    txt(`"${COURSES[rc].name}" 완주! · ${race.place}위`, VW / 2, 70, P.yellow, 14, "center", true);
-                    txt(`기록 ${fmtT(race.fin)}` + (race.nb ? " · 새 기록!" : ` · 최고 ${fmtT(race.best)}`), VW / 2, 94, race.nb ? P.mint : P.ink, 11, "center", true);
-                    txt(race.laps.map((x, i) => `${i + 1}바퀴 ${fmtT(x)}`).join("   "), VW / 2, 114, P.ink, 9, "center");
-                    txt(`메달: ${MEDAL[race.medal]}` + (race.medal < 3 ? ` · 다음 ${MEDAL[race.medal + 1]} ${fmtT(medalT(rc)[2 - race.medal])}` : "") + ` · 저공 ${race.lowT.toFixed(1)}초`, VW / 2, 130, MEDALC[race.medal], 10, "center", true);
-                    ctx.fillStyle = "#000000aa"; ctx.fillRect(VW / 2 - 152, 184, 304, 86); standings().forEach((q, i) => { txt(`${i + 1}위`, VW / 2 - 90, 188 + i * 11.4, i < 3 ? MEDALC[3 - i] : P.dim, 9); txt(q.name, VW / 2 - 56, 188 + i * 11.4, q.me ? P.yellow : q.col, 9, "left", q.me); txt(q.fin ? fmtT(q.fin) : "달리는 중", VW / 2 + 90, 188 + i * 11.4, P.ink, 9, "right"); });
-                    if (race.opened) txt(`새 코스가 열렸습니다: "${COURSES[rc + 1].name}"`, VW / 2, 163, P.mint, 9, "center", true);
-                    if (netRace) { if (doneT > 1) txt("Enter: 대기실로 · B: 방 나가기", VW / 2, 146, Math.floor(t * 3) % 2 ? P.white : P.dim, 11, "center", true); }
-                    else if (doneT > 1) txt(race.opened || (rc + 1 < COURSES.length && courseOpen(rc + 1)) ? "Enter: 다시 달리기 · N: 다음 코스" : "Enter: 다시 달리기", VW / 2, 146, Math.floor(t * 3) % 2 ? P.white : P.dim, 11, "center", true);
-                }
+                const R = race.rings[race.ri], glass = cam === 1 && HQ;
+                if (mode === "air") { const q = proj(VP, R.p), dd = Math.round(V.len(V.sub(R.p, pl.p))); if (!onScr(q)) edge(q, "#ffc938", dd + "m"); else if (!glass || q.y < 170) txt(dd + "m", q.x, q.y + 26 * Math.min(1.5, 300 / Math.max(60, q.w)), "#ffc938", 8, "center", true); }
+                if (mode === "done") return;
+                if (race.cd <= 0) for (const [d, r] of race.rivals.map((r) => [V.len(V.sub(r.p, pl.p)), r]).sort((a, b) => a[0] - b[0]).filter((q) => q[0] > 30 && q[0] < 700).slice(0, 2)) { const q = proj(VP, V.add(r.p, [0, 7, 0])); if (onScr(q)) txt(r.q.name, q.x, q.y - 9, "#ffffff", 7, "center"); }
+                // 왼쪽 위: 순위 + 바로 앞 · 뒤
+                const up = race.up > 0, L = standings(), me = L.findIndex((q) => q.me), f = L[me - 1], b = L[me + 1], x0 = 8, my = race.cd > 0;
+                pill(x0, 8, 78, my ? 30 : f && b ? 58 : 46); T2(String(race.place), x0 + 8, 9, up ? "#62e39a" : "#fff", 25, "left", true); T2(`위 / ${L.length}`, x0 + 12 + wide(String(race.place), 25, true), 20, "#b9c6d6", 9);
+                if (!my) { const gap = (q) => `${Math.abs(Math.round(q.pg - L[me].pg))}m`; if (f) { T2("앞", x0 + 8, 40, "#b9c6d6", 7); T2(f.name.slice(0, 5), x0 + 19, 40, "#fff", 7, "left", true); T2(f.fin ? "완주" : gap(f), x0 + 72, 40, "#b9c6d6", 7, "right"); } if (b) { const y2 = f ? 52 : 40; T2("뒤", x0 + 8, y2, "#b9c6d6", 7); T2(b.name.slice(0, 5), x0 + 19, y2, "#fff", 7, "left", true); T2(gap(b), x0 + 72, y2, "#b9c6d6", 7, "right"); } }
+                // 가운데 위: 시간 · 바퀴 · 링
+                const lap = Math.min(LAPS, race.laps.length + 1), n = race.rings.length, rn = race.ri === 0 && race.passed ? n : race.ri, cur = my ? 0 : t - race.t0, mt = medalT(rc), k = mt.findIndex((q) => cur < q);
+                pill(VW / 2 - 62, 8, 124, 42); T2(fmtT(cur), VW / 2, 10, "#fff", 16, "center", true); T2(`${lap} / ${LAPS} 바퀴`, VW / 2 - 55, 31, "#fff", 8, "left", true); T2(`링 ${rn} / ${n}`, VW / 2 + 55, 31, "#b9c6d6", 8, "right"); meterBar(VW / 2 - 55, 43.5, 110, 2.5, rn / n, "#ffc938");
+                if (race.passed > 0 && !glass) txt(k >= 0 ? `${MEDAL[3 - k]}메달까지 ${fmtT(mt[k] - cur)} 남음` : "메달 시간이 지났습니다", VW / 2, 54, k >= 0 ? MEDALC[3 - k] : "#ffffff", 7.5, "center");
+                const tip = race.slip > 0 ? "뒤에 붙음 · 연료 충전" : race.lowNow > 0 ? "저공 비행 · 연료 충전" : race.brs.includes(race.ri) ? "다리 밑으로 지나가세요" : race.low && race.ri >= race.low[0] && race.ri <= race.low[1] ? "저공 구간 · 낮게 나세요" : "";
+                if (tip && msgT <= 0 && !my) banner(tip, 68, race.slip > 0 || race.lowNow > 0 ? "#62e39a" : "#fff", 8);
+                if (my) { const s = String(Math.ceil(race.cd)); ctx.fillStyle = "rgba(11,22,38,.62)"; ctx.beginPath(); ctx.arc(VW / 2, 122, 32, 0, 6.283); ctx.fill(); ctx.strokeStyle = "#ffc938"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(VW / 2, 122, 32, -1.571, -1.571 + 6.283 * (race.cd - Math.floor(race.cd))); ctx.stroke(); T2(s, VW / 2, 97, "#fff", 40, "center", true); }
             }
-            function keyPanel() {   // 화면 오른쪽 단축키 설명 (H 로 숨김)
-                if (window.SKY_TOUCH) return;
-                if (cam === 1 && OX < 50) { if (keyHelp) txt("H: 단축키 설명 (다른 시점에서 보임)", VW - 8, 140, P.dim, 8, "right"); return; }
-                const x = VW - 100, y0 = cam === 1 && !HQ ? 152 : cam === 1 ? 34 : 44, rh = cam === 1 && !HQ ? 8.6 : 10;
-                if (!keyHelp) { txt("H: 단축키", VW - 6, y0, P.dim, 8, "right"); return; }
-                const L = mode === "tunnel" ? [["← → ↑ ↓", "피하기"], ["Shift", "가속"], ["Space", "쏘기"]]
-                    : [["← →", "돌기"], cam === 2 ? ["↑ / ↓", "빠르게 / 느리게"] : ["↓ / ↑", "오르기 / 내리기"], ["Shift", "가속(연료)"], ["R", "배럴 롤"]];
-                if (mode !== "tunnel") { if (game === "race") L.push(["Enter", "다시 달리기"], ["N", "다음 코스"]); else L.push(["Space", "쏘기"], ["F", "미사일"], ["1~5 · Z", "무기"], ["Enter", "완료 뒤 다음"]); }
-                if (cam !== 2 && mode !== "tunnel") L.push(["X", "뒤 보기"]); L.push(["C", "시점"], ["V", "기체"], ["G", "나무 양"], ["T", "그래픽"], ["P", "멈춤"], ["B", "처음 화면"], ["K · J", "음악 · 효과음"], ["H", "이 설명 숨기기"]);
-                if (netRace) { for (let i = L.length - 1; i >= 0; i--) if (["Enter", "N", "V", "G", "T", "P"].includes(L[i][0])) L.splice(i, 1); L.splice(L.length - 2, 1, ["Enter", "완주 뒤 대기실"], ["B", "방 나가기"]); }
-                ctx.fillStyle = "#0b0a1499"; ctx.fillRect(x - 4, y0 - 3, 100, L.length * rh + 17);
-                txt("단축키", x, y0, P.yellow, 8, "left", true);
-                L.forEach((q, i) => { txt(q[0], x, y0 + 12 + i * rh, P.cyan, 8); txt(q[1], x + 40, y0 + 12 + i * rh, P.ink, 8); });
+            function missionHud() {
+                const g = goals[gi], glass = cam === 1 && HQ;
+                pill(8, 8, 74, 30); T2("점수", 14, 12, "#b9c6d6", 7); T2(score.toLocaleString(), 76, 11, "#fff", 9, "right", true); T2("격추", 14, 25, "#b9c6d6", 7); T2(String(kills), 76, 24, "#fff", 9, "right", true);
+                if (mode === "tunnel") { pill(VW / 2 - 62, 8, 124, 30); T2("땅속 터널", VW / 2, 12, "#fff", 10, "center", true); meterBar(VW / 2 - 55, 29, 110, 4, tn.s / TN.L, "#ffc938"); return; }
+                if (g && mode === "air") {
+                    const s = GOALTXT[g.type], d = g.type === "kill" ? `${kills - g.k0} / ${g.n}대` : g.type === "base" ? `포탑 ${turrets.filter((q) => q.base === g.pad && q.hp > 0).length}개 남음` : g.pos ? `${Math.round(V.len(V.sub(g.pos, pl.p)))}m` : "", w = Math.max(124, wide(s, 11, true) + 24);
+                    pill(VW / 2 - w / 2, 8, w, 42); T2(s, VW / 2, 11, "#fff", 11, "center", true); T2(d, VW / 2, 26, "#ffc938", 8.5, "center", true); const n = goals.length; for (let i = 0; i < n; i++) { ctx.fillStyle = i < gi ? "#62e39a" : i === gi ? "#ffc938" : "rgba(255,255,255,.28)"; ctx.fillRect(VW / 2 - n * 7 + i * 14 + 1, 42, 12, 3); }
+                }
+                if (boss) { const y = glass ? 54 : 56; pill(VW / 2 - 84, y, 168, 14); T2("보스", VW / 2 - 78, y + 3, "#ff8080", 7.5, "left", true); meterBar(VW / 2 - 56, y + 5, 134, 4.5, boss.hp / boss.max, "#ff5a5a"); }
+            }
+            function weaponBar() {   // 아래 가운데: 무기 칸 (좁은 화면에서는 고른 무기만)
+                if (game === "race" || (cam === 1 && HQ) || mode === "done" || mode === "over") return;
+                const all = VW >= 500 && cam !== 1, N2 = ["레이저", "블래스터", "로켓", "유도탄", "섬멸탄"], L = all ? [0, 1, 2, 3, 4] : [wi], w = 41, tot = L.length * (w + 2) + 40, y = cam === 1 ? 118 : VH - 35; let x = VW / 2 - tot / 2 + (all ? 6 : 0);
+                for (const i of L) { const on = i === wi, no = ammo[i] <= 0; ctx.globalAlpha = no ? 0.45 : 1; if (on) { ctx.fillStyle = "#ffc938"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, 27, 4) : ctx.rect(x, y, w, 27); ctx.fill(); } else pill(x, y, w, 27); const c1 = on ? "#0b1626" : "#fff"; T2(N2[i], x + w / 2, y + 3.5, c1, 7.6, "center", true); T2(window.SKY_TOUCH ? "" : String(i + 1), x + 4, y + 15.5, on ? "#4a3a08" : "#b9c6d6", 7); T2(ammo[i] === Infinity ? "∞" : String(ammo[i]), x + w - 5, y + 14, c1, 9, "right", true); ctx.globalAlpha = 1; x += w + 2; }
+                pill(x, y, 38, 27); T2("미사일", x + 19, y + 3.5, "#fff", 7.6, "center", true); rails.forEach((v, i) => meterBar(x + 5 + i * 7.4, y + 16, 5.4, 6, 1 - v / 3.5, v === 0 ? "#ffc938" : "#8a7a50"));
+            }
+            function flightPanel() {   // 왼쪽 아래: 속도 · 고도 · 연료 · 실드
+                const rc1 = game === "race", h = rc1 ? 47 : 59, w = 104, x = 8, y = VH - h - 8, air = mode === "air", burn = keys.Shift && boost > 0.02, alt = air ? Math.round(pl.p[1] - ground(pl.p[0], pl.p[2])) : 0; if (mode === "done" || mode === "over") return; pill(x, y, w, h);
+                T2("속도", x + 7, y + 4, "#b9c6d6", 6.6); T2(String(Math.round(pl.speed)), x + 7, y + 11, burn ? "#ffc938" : "#fff", 17, "left", true); T2("고도", x + 62, y + 4, "#b9c6d6", 6.6); T2(air ? String(alt) : "–", x + 62, y + 14, air && cam !== 2 && lowAlt(alt) ? "#ff8080" : "#fff", 13, "left", true);
+                T2("연료", x + 7, y + 34, "#b9c6d6", 6.6); meterBar(x + 26, y + 36, 71, 4.5, boost, boost < 0.2 ? "#ff8080" : "#ffc938"); if (!rc1) { T2("실드", x + 7, y + 46, "#b9c6d6", 6.6); meterBar(x + 26, y + 48, 71, 4.5, shield / 100, shield < 30 ? (Math.floor(t * 5) % 2 ? "#ff5a5a" : "#7a2430") : "#62e39a"); }
             }
             function hud(VP, F) {
                 speedLines();
@@ -2243,34 +2200,15 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (cam === 1) cockpit();
                 else {
                     flightPanel();
-                    const names = ["뒤에서", "조종석", "위에서 (2D)"]; txt(lookBack ? "X: 뒤 보기" : "C: " + names[cam], VW - 8, 4, P.dim, 8, "right");
                 }
-                // 목표 글자
-                const g = goals[gi];
-                if (mode === "tunnel") { txt("땅속 터널", VW / 2, cam === 1 ? 8 : 4, P.cyan, 11, "center", true); bar(VW / 2 - 50, cam === 1 ? 22 : 18, 100, 4, tn.s / TN.L, P.cyan); }
-                else if (g && mode === "air") {
-                    let s2 = `목표 ${gi + 1}/${goals.length} · ${GOALTXT[g.type]}`;
-                    if (g.type === "kill") s2 += ` (${kills - g.k0}/${g.n})`;
-                    if (g.type === "base") s2 += ` (포탑 ${turrets.filter((q) => q.base === g.pad && q.hp > 0).length}개 남음)`;
-                    txt(s2, VW / 2, cam === 1 ? 8 : 4, P.cyan, 10, "center", true);
-                }
-                if (boss) { bar(VW / 2 - 70, cam === 1 ? 22 : 18, 140, 6, boss.hp / boss.max, P.red); txt("보스", VW / 2 - 74, cam === 1 ? 21 : 17, P.red, 8, "right"); }
+                if (game !== "race") missionHud(); weaponBar();
                 hitMark();
                 if (cam !== 1) { if (mode !== "tunnel") roundMap(); } else if (mode !== "tunnel" && !HQ) radar(cam === 1 ? 350 + OX : VW - 36, cam === 1 ? 182 + CY() : VH - 52, cam === 1 ? 24 : 28);
-                if (mode === "air" && game !== "race" && cam !== 2 && !(HQ && cam === 1) && pl.p[1] - ground(pl.p[0], pl.p[2]) < 22 && Math.floor(t * 4) % 2) txt("고도가 낮습니다!", VW / 2, cam === 1 ? 120 : 46, P.red, 11, "center", true);
-                if (mode === "air" && outT > 0) txt("작전 구역 밖 — 되돌아갑니다", VW / 2, cam === 1 ? 132 : 58, P.orange, 10, "center");
-                if (msgT > 0 && mode !== "over") txt(msg, VW / 2, cam === 1 ? 34 : 30, P.yellow, 11, "center", true);
+                if (mode === "air" && game !== "race" && cam !== 2 && !(HQ && cam === 1) && pl.p[1] - ground(pl.p[0], pl.p[2]) < 22 && Math.floor(t * 4) % 2) banner("고도가 낮습니다", 74, "#ff8080");
+                if (mode === "air" && outT > 0) banner("작전 구역 밖 · 되돌아갑니다", 94, "#ffc938", 9);
+                if (msgT > 0 && mode !== "over" && !(mode === "done" && doneT > 1)) banner(msg, boss ? 74 : 66, "#ffffff", 10);
                 if (hurtT > 0) { ctx.fillStyle = `rgba(255,80,110,${hurtT})`; ctx.fillRect(0, 0, VW, VH); }
                 if (flashT > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, flashT * 1.6)})`; ctx.fillRect(0, 0, VW, VH); }
-                if (mode === "done" && game !== "race") {
-                    ctx.fillStyle = "#000000aa"; ctx.fillRect(40, 50, VW - 80, 110);
-                    txt(`미션 ${mi + 1} 완료!`, VW / 2, 62, P.yellow, 14, "center", true);
-                    txt(`점수 ${score.toLocaleString()} · 격추 ${kills}`, VW / 2, 86, P.ink, 10, "center");
-                    txt(`다음: ${THEMES[MISSIONS[mi + 1].p].name} · 미션 ${mi + 2} "${MISSIONS[mi + 1].name}"`, VW / 2, 106, P.cyan, 10, "center");
-                    if (doneT > 1) txt("Enter: 다음 미션", VW / 2, 132, Math.floor(t * 3) % 2 ? P.white : P.dim, 11, "center", true);
-                }
-                if (mode !== "over") keyPanel();
-                if (paused) { ctx.fillStyle = "#00000088"; ctx.fillRect(0, 0, VW, VH); txt("멈춤 — P 로 계속", VW / 2, VH / 2 - 6, P.ink, 13, "center", true); }
             }
 
             let F0 = null;
@@ -2278,28 +2216,167 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             function loop(now) {
                 raf = requestAnimationFrame(loop);
                 const raw = (now - (last || now)) / 1000, dt = Math.min(0.05, raw); last = now;
-                if (menu) { t += dt; netWait(); F0 = frameOf(); } else if (!paused) F0 = update(dt); else if (!F0) F0 = frameOf();
+                if (menu) { t += dt; inv = 0; netWait(); F0 = frameOf(); } else if (!paused) F0 = update(dt); else if (!F0) F0 = frameOf();
                 if (HQ && raw > 0 && raw < 1.5 && document.visibilityState === "visible") {   // 느린 PC: 해상도를 저절로 낮춘다 (1 → 0.8 → 0.64 → 0.5)
                     slow = raw > 0.026 ? slow + (raw > 0.07 ? 5 : 1) : Math.max(0, slow - 2); if (slow > 90 && rs > 0.5) { rs = Math.max(0.5, rs * 0.8); slow = 0; setGfx(true); }
                 }
-                soundStep(dt); present(F0);
+                soundStep(dt); present(F0); ui.step(dt);
             }
             const nextCourse = () => { let ci = 0; for (let k = 0; k < COURSES.length; k++) if (courseOpen(k)) { ci = k; if (!medalOf(k, raceData[k] && raceData[k].best)) break; } return ci; };   // 열린 코스 중 아직 메달이 없는 첫 코스
-            const menuGo = (i) => { if (i === 2 && NET) { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; SND.fx("nav", { v: 0.3 }); return; } menu = false; paused = false; SND.fx("ok", { v: 0.4, j: 0, w: 0.25 }); if (i === 1) loadRace(nextCourse()); else { if (game !== "mission") loadMission(Math.min(mi, unlock), true); msg = `${TH.name} · 미션 ${mi + 1} "${MISSIONS[mi].name}"`; msgT = 4; inv = 2.5; } };
-            function menuDraw() {
-                ctx.fillStyle = HQ ? "#0b0a1480" : "#0b0a14cc"; ctx.fillRect(0, 0, VW, VH);
-                if (lob) { netDraw(); return; }
-                txt("스카이 벨로시티", VW / 2, 34, P.yellow, 26, "center", true); txt("모드를 고르세요", VW / 2, 70, P.ink, 11, "center");
-                const nm = Object.keys(raceData).filter((k) => medalOf(Number(k), raceData[k] && raceData[k].best) > 0).length;
-                const cards = [["미션", "행성 10곳 · 미션 30개", "기지 파괴 · 드론 · 터널 · 보스", `진행: ${unlock + 1} / ${MISSIONS.length} 번 미션`, P.pink], ["경주", "코스 10개 · 3바퀴 · 경쟁기 6대", "활주로 이륙 · 링 · 다리 밑 · 저공", `메달: ${nm} / ${COURSES.length} 코스`, P.cyan]];
-                if (NET) cards.push(["대전", "친구와 실시간 · 4명", "방 번호로 모이기", "남는 자리는 컴퓨터", P.mint]);
-                cards.forEach((cd, i) => { const w = NET ? 118 : 150, x = VW / 2 + (i - cards.length / 2) * (w + 8) + 4, y = 100, on = menuSel === i;
-                    ctx.fillStyle = on ? "#2a2635" : "#1d1a26"; ctx.fillRect(x, y, w, 120); ctx.strokeStyle = on ? cd[4] : "#3d3850"; ctx.lineWidth = on ? 2 : 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 119);
-                    txt(`${i + 1}. ${cd[0]}`, x + w / 2, y + 12, on ? cd[4] : P.ink, 18, "center", true); txt(cd[1], x + w / 2, y + 46, P.ink, 9, "center"); txt(cd[2], x + w / 2, y + 62, P.dim, 8, "center"); txt(cd[3], x + w / 2, y + 90, P.yellow, 9, "center"); });
-                txt("← → 고르기 · Enter / Space 시작 · 마우스로 눌러도 됩니다", VW / 2, 236, Math.floor(t * 2) % 2 ? P.white : P.dim, 10, "center", true);
-                txt(`기체(V): ${SHIPS[ship].name} · 나무(G): ${TREE_K < 1 ? "적게" : "많이"} · 그래픽(T): ${HQ ? "고화질" : "픽셀"}`, VW / 2, 256, P.dim, 9, "center");
-                txt(`소리: 배경음(K) ${SND.VNAME[vMus]} · 효과음(J) ${SND.VNAME[vFx]}`, VW / 2, 270, P.dim, 9, "center");
-            }
+            // ================================================================ 화면 UI (19차): 메뉴 · 고르기 · 결과 · 멈춤은 누르기 쉬운 단추로, 비행 중에는 꼭 필요한 것만
+            const ui = (() => {
+                const WEB = () => window.SKY_WEB || null, TOUCH = !!window.SKY_TOUCH, esc = (s) => String(s).replace(/[&<>"]/g, (q) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[q]));
+                const host = c.parentElement || api.el, root = document.createElement("div"); root.className = "sv" + (TOUCH ? " sv-t" : ""); if (getComputedStyle(host).position === "static") host.style.position = "relative";
+                const css = document.createElement("style"); css.textContent = `
+.sv{--y:#ffc938;--ink:#0b1626;--pn:rgba(11,22,38,.88);--ln:rgba(255,255,255,.16);--dm:#b9c6d6;--ok:#62e39a;--bad:#ff8080;position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none;color:#fff;font-family:${FONT};line-height:1.35;word-break:keep-all;user-select:none;-webkit-user-select:none;text-align:left}
+.sv *{box-sizing:border-box}.sv button{font:inherit;color:inherit;cursor:pointer;margin:0;text-align:left}.sv h1,.sv h2,.sv p{margin:0}
+.sv .pg{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;padding:1.6em 2.4em;gap:1em;background:rgba(8,16,28,.8);touch-action:pan-y}
+.sv .bt{background:rgba(255,255,255,.09);border:1px solid var(--ln);border-radius:.45em;padding:.6em 1em;font-weight:700;min-height:2.7em}
+.sv .bt small{display:block;font-weight:400;font-size:.8em;color:var(--dm)}
+.sv .bt.on{outline:.2em solid #fff;outline-offset:.12em}.sv .bt.go{background:var(--y);border-color:var(--y);color:var(--ink)}.sv .bt.go small{color:#4a3a08}
+.sv .bt:disabled{opacity:.42;cursor:default}.sv .bt.pk{background:#fff;color:var(--ink);border-color:#fff}
+.sv .hd{display:flex;align-items:center;gap:1em;flex:none}.sv .hd h2{font-size:1.7em;font-weight:800}.sv .hd p{color:var(--dm);margin-left:auto;text-align:right}
+.sv .home{background:linear-gradient(90deg,rgba(8,16,28,.92),rgba(8,16,28,.8) 16em,rgba(8,16,28,.45) 28em,rgba(8,16,28,.14) 38em,rgba(8,16,28,0) 48em);justify-content:center}
+.sv .home h1{font-size:3.5em;font-weight:800;line-height:1.05;letter-spacing:-.03em;margin-bottom:.25em}
+.sv .home .col{display:flex;flex-direction:column;gap:.55em;width:22em;max-width:100%}.sv .home .go{font-size:1.18em}.sv .rw{display:flex;gap:.55em}.sv .rw>*{flex:1}.sv .home .sm .bt{text-align:center;padding:.6em .3em}
+.sv .pls{display:grid;grid-template-columns:repeat(10,1fr);gap:.5em;flex:none}.sv .pl{padding:0;overflow:hidden;font-size:.92em}.sv .pl svg{display:block;width:100%;height:3.4em}.sv .pl b{display:block;padding:.35em .5em 0}.sv .pl small{padding:0 .5em .4em;font-size:.82em}
+.sv .cds{display:grid;gap:.8em;flex:1;min-height:0}.sv .c3{grid-template-columns:repeat(3,1fr)}.sv .c5{grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr}
+.sv .cd{display:flex;flex-direction:column;gap:.35em;padding:.9em 1em;overflow:hidden;min-height:0;background:var(--pn)}.sv .cd .t{font-size:1.25em;font-weight:800}.sv .cd ol{margin:.2em 0 0;padding:0;list-style:none;font-weight:400;color:#e4ebf3}.sv .cd li::before{content:"";display:inline-block;width:.5em;height:.5em;border-radius:50%;background:var(--y);margin-right:.6em;vertical-align:.1em}
+.sv .cd svg{flex:1;min-height:0;width:100%}.sv .cd .sk{width:calc(100% + 2em);margin:-.9em -1em .3em}.sv .cd .ft{margin-top:auto;color:var(--dm);font-weight:400}.sv .ft b{color:var(--y)}
+.sv .inf{flex:none;background:var(--pn);border-radius:.45em;padding:.6em 1em;display:flex;gap:.3em 1.6em;flex-wrap:wrap;min-height:2.6em}
+.sv .br{display:grid;grid-template-columns:3.6em 1fr;align-items:center;gap:.2em .6em;font-weight:400;width:100%}.sv .br i{display:block;height:.55em;border-radius:.3em;background:rgba(255,255,255,.16);overflow:hidden}.sv .br i i{background:var(--y)}.sv .pk .br i{background:rgba(11,22,38,.18)}.sv .pk .br i i{background:#1d6fd0}.sv .pk .ft,.sv .pk small{color:#3d4d61}
+.sv .mid{align-items:center;justify-content:center}.sv .bx{background:var(--pn);border-radius:.7em;padding:1.4em 1.6em;width:22em;max-width:100%;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:.6em}.sv .bx h2{font-size:1.6em;font-weight:800}.sv .bx.w{width:44em}
+.sv .st{display:flex;align-items:center;gap:1em;flex-wrap:wrap}.sv .st>b{width:6em}.sv .sg{display:flex;gap:.35em;flex-wrap:wrap}.sv .sg .bt{min-width:4.4em;text-align:center;padding:.5em .7em}
+.sv input{font:inherit;font-weight:700;color:#fff;background:rgba(255,255,255,.1);border:1px solid var(--ln);border-radius:.45em;padding:.5em .8em;width:13em;min-height:2.7em;user-select:text;-webkit-user-select:text}.sv input:focus{outline:.15em solid var(--y)}
+.sv .ks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45em 2em}.sv .ks div{display:flex;align-items:center;gap:.8em}.sv kbd{font:inherit;font-weight:700;font-size:.9em;background:#fff;color:var(--ink);border-radius:.3em;padding:.12em .55em;white-space:nowrap}.sv .ks span:first-child{min-width:7em;display:flex;gap:.3em}
+.sv .rs{display:flex;gap:1.6em;align-items:stretch}.sv .rs>*{flex:1;min-width:0}.sv .bg{font-size:3.2em;font-weight:800;line-height:1.1}.sv .tb{display:grid;grid-template-columns:2.6em 1fr auto;gap:.18em .6em;font-variant-numeric:tabular-nums;align-content:start}.sv .me{color:var(--y);font-weight:800}.sv .dm{color:var(--dm)}.sv .ok{color:var(--ok)}.sv .er{color:var(--bad);font-weight:700;min-height:1.4em}
+.sv .cod{font-size:3em;font-weight:800;letter-spacing:.22em;font-variant-numeric:tabular-nums;color:var(--y);line-height:1.15}.sv .kp{display:grid;grid-template-columns:repeat(6,1fr);gap:.4em}.sv .kp .bt{text-align:center;font-size:1.15em;padding:.4em 0}
+.sv .tr{position:absolute;right:.8em;top:.8em;display:flex;gap:.5em;pointer-events:auto}.sv .tr .bt{background:rgba(11,22,38,.66);padding:.35em .8em;min-height:2.2em}.sv-t .tr .bt{min-height:3.2em;min-width:4em;text-align:center}
+.sv .hn{position:absolute;left:50%;bottom:13.5%;transform:translateX(-50%);display:flex;gap:.5em 1.3em;flex-wrap:wrap;justify-content:center;background:rgba(11,22,38,.72);border-radius:.6em;padding:.6em 1.1em;width:max-content;max-width:70%}.sv .hn span{white-space:nowrap}.sv.nr .hn{bottom:24%!important}
+.sv .sp{position:absolute;left:50%;bottom:1.4em;transform:translateX(-50%);display:flex;gap:.6em;align-items:center;pointer-events:auto;background:rgba(11,22,38,.8);border-radius:.6em;padding:.6em .9em}
+@media (max-height:480px){.sv .pg{padding:.9em 1.6em;gap:.6em}.sv .home h1{font-size:2.3em}.sv .home h1 br{display:none}.sv .home .bt{min-height:2.5em;padding:.38em .9em}.sv .home .col{gap:.4em}.sv .pl svg{height:1.9em}.sv .bx{padding:.8em 1.1em;gap:.4em}.sv .cd{padding:.55em .7em;gap:.15em}.sv .bt{min-height:2.5em}.sv .cod{font-size:2.2em}}`;
+                root.appendChild(css); const box = document.createElement("div"); root.appendChild(box); host.appendChild(root);
+                const size = () => { const h = host.clientHeight || 600, w = host.clientWidth || 900; root.style.fontSize = Math.max(12, Math.min(24, h / 43, w / 66)) + "px"; root.classList.toggle("nr", w / h < 1.62); }; size(); const ro = new ResizeObserver(size); ro.observe(host);
+                let page = PAGE.at > Date.now() - 2500 ? PAGE.n : "home", sub = "", netMenu = false, sig = "", cur = "", sel = 0, moved = false, acts = [], onSel = null, planet = MISSIONS[Math.min(unlock, MISSIONS.length - 1)].p, hint = 14, cps = {}, codeMsg = "";
+                const B = (html, fn, cls = "", dis = false) => { acts.push(fn); return `<button type="button" tabindex="-1" data-a="${acts.length - 1}" class="bt ${cls}"${dis ? " disabled" : ""}>${html}</button>`; };
+                const nav = (p) => { page = p; sub = ""; sig = ""; sel = 0; PAGE.n = p; }, back = () => { if (sub) { sub = ""; sig = ""; sel = 0; } else nav("home"); }, open = (s) => { sub = s; sig = ""; sel = 0; };
+                const head = (t, r = "") => `<div class="hd">${B("← 뒤로", back)}<h2>${t}</h2><p>${r}</p></div>`;
+                const sname = (p) => THEMES[p].name.split(" ")[0], rgb = (a) => `rgb(${a.map((q) => Math.round(Math.max(0, Math.min(1, q)) * 255)).join()})`;
+                const scene = (p, seed = 0) => {   // 행성 풍경: 하늘 · 해 · 산등성이 세 겹
+                    const T = THEMES[p], id = `g${p}_${seed}`, mix = (a, b, k) => V.lerp(a, b, k); let q = 97 + p * 31 + seed * 17; const rn = () => (q = (q * 16807) % 2147483647) / 2147483647; rn();
+                    const far = mix(hex(T.rock[0]), T.hor, 0.55), ridge = (y, h, n, col) => { let d = "M0 100"; for (let i = 0; i <= n; i++) d += `L${(i * 200 / n).toFixed(0)} ${(y - rn() * h).toFixed(0)}`; return `<path d="${d}L200 100Z" fill="${col}"/>`; }, sx = 30 + rn() * 140;
+                    return `<svg class="sk" viewBox="0 0 200 100" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${rgb(T.top)}"/><stop offset=".45" stop-color="${rgb(T.mid)}"/><stop offset=".75" stop-color="${rgb(T.hor)}"/></linearGradient></defs><rect width="200" height="100" fill="url(#${id})"/><circle cx="${sx.toFixed(0)}" cy="${(30 + rn() * 18).toFixed(0)}" r="7" fill="${rgb(T.sunc)}"/>${ridge(72, 26 * T.mt, 11, rgb(far))}${ridge(82, 18 * T.mt, 9, rgb(mix(hex(T.land[1]), T.hor, 0.25)))}${ridge(94, 10, 7, T.land[T.land.length > 2 ? 2 : 0])}</svg>`;
+                };
+                const map = (ci) => cps[ci] || (cps[ci] = (() => { const L = coursePts(ci), xs = L.map((q) => q[0]), zs = L.map((q) => q[1]), a = Math.min(...xs), b = Math.min(...zs), w = Math.max(...xs) - a, h = Math.max(...zs) - b, m = Math.max(w, h) * 0.06; return `<svg viewBox="${a - m} ${b - m} ${w + 2 * m} ${h + 2 * m}" preserveAspectRatio="xMidYMid meet"><polygon points="${L.map((q) => q.map(Math.round).join()).join(" ")}" fill="none" stroke="${THEMES[COURSES[ci].p].strip[0]}" stroke-width="${m * 0.75}" stroke-linejoin="round"/></svg>`; })());
+                const bestOf = (ci) => (raceData[ci] && raceData[ci].best) || 0, mname = (i) => `${i + 1}. ${MISSIONS[i].name}`;
+                const startMission = (i) => { netLeave(); menu = false; paused = false; sub = ""; hint = 14; SND.fx("ok", { v: 0.35, j: 0, w: 0.2 }); if (game === "mission" && mi === i && mode === "air" && gi === 0) inv = 2.5; else loadMission(i, true); menu = false; msg = `${TH.name} — ${MISSIONS[i].name}`; msgT = 3; };
+                const startRace = (i) => { netLeave(); menu = false; paused = false; sub = ""; hint = 14; SND.fx("ok", { v: 0.35, j: 0, w: 0.2 }); loadRace(i); };
+                const goHome = (p = "home") => { netMenu = false; netLeave(); menu = true; menuSel = game === "race" ? 1 : 0; paused = false; keys = {}; nav(p); if (mode !== "air") { if (game === "race") loadRace(rc); else loadMission(Math.min(mi, MISSIONS.length - 1), true); menu = true; } };
+                const nick = () => document.getElementById("nick"), nickRow = (t) => (nick() ? `<div class="st"><b>닉네임</b><input data-nick maxlength="12" placeholder="적어 주세요" value="${esc(nick().value)}"><span class="dm">${t}</span></div>` : "");
+                const seg = (name, items, at, fn, dis) => `<div class="st"><b>${name}</b><div class="sg">${items.map((x, i) => B(x, () => { fn(i); sig = ""; }, i === at ? "pk" : "", dis)).join("")}</div></div>`;
+                const reload = () => { const p0 = paused, m0 = menu; if (game === "race") loadRace(rc); else loadMission(Math.min(mi, MISSIONS.length - 1), m0); paused = p0; menu = m0; };
+                const K = (...k) => k.map((q) => `<kbd>${q}</kbd>`).join("");
+                const PG = {
+                    home() {
+                        const i = Math.min(unlock, MISSIONS.length - 1), md = COURSES.filter((_, k) => medalOf(k, bestOf(k)) > 0).length;
+                        return `<div class="pg home"><h1>스카이<br> 벨로시티</h1><div class="col">${B(`${unlock ? "미션 이어하기" : "첫 미션 시작"}<small>${sname(MISSIONS[i].p)} 행성 · ${mname(i)}</small>`, () => startMission(i), "go")}`
+                            + `<div class="rw">${B(`미션 고르기<small>${Math.min(unlock + 1, 30)} / 30 열림</small>`, () => { planet = MISSIONS[i].p; nav("mission"); })}${B(`경주<small>메달 ${md} / ${COURSES.length}</small>`, () => nav("race"))}</div>`
+                            + (NET ? B("친구와 대전<small>방 번호로 모여 4명까지 함께 경주</small>", () => { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; }) : "")
+                            + `<div class="rw sm">${B("기체", () => nav("ship"))}${B("설정", () => nav("set"))}${B("조작법", () => nav("help"))}${WEB() && WEB().can ? B(WEB().isFull() ? "창으로" : "전체화면", () => WEB().full()) : ""}</div></div></div>`;
+                    },
+                    mission() {
+                        const G = { cp: "체크포인트 지나기", base: "적 기지 부수기", kill: "드론 격추", tunnel: "땅속 터널 통과", boss: "보스 격파", exit: "탈출 지점 도착" };
+                        return `<div class="pg">${head("미션 고르기", "행성을 고르고 미션을 누르면 바로 시작합니다")}<div class="pls">${THEMES.map((T, p) => { const a = MISSIONS.map((m, i) => i).filter((i) => MISSIONS[i].p === p), n = a.filter(canPlay).length, d = a.filter((i) => i < unlock).length; return B(`${scene(p)}<b>${sname(p)}</b><small>${n ? `${d}/3 완료` : "잠김"}</small>`, () => { planet = p; sig = ""; }, "pl" + (p === planet ? " pk" : ""), !n); }).join("")}</div>`
+                            + `<div class="cds c3">${MISSIONS.map((m, i) => [m, i]).filter(([m]) => m.p === planet).map(([m, i]) => { const ok = canPlay(i), L = []; for (const g of m.goals) { const [k, n] = g.split(/[:@]/), x = k === "kill" ? `${G.kill} ${n}대` : G[k], q = L[L.length - 1]; if (q && q.x === x) q.n++; else L.push({ x, n: 1 }); } return B(`${scene(m.p, i)}<span class="t">${mname(i)}</span><ol>${L.map((q) => `<li>${q.x}${q.n > 1 ? ` ${q.n}곳` : ""}</li>`).join("")}</ol><span class="ft">${!ok ? "앞 미션을 끝내면 열립니다" : i < unlock ? "완료 · 다시 할 수 있음" : "<b>지금 도전할 차례</b>"}</span>`, () => startMission(i), "cd", !ok); }).join("")}</div></div>`;
+                    },
+                    race() {
+                        const inf = (ci) => { const m = medalT(ci), b = bestOf(ci); return `<b>${COURSES[ci].name}</b><span style="color:#ffd45e">금 ${fmtT(m[0])}</span><span style="color:#dfe6f0">은 ${fmtT(m[1])}</span><span style="color:#e6a36e">동 ${fmtT(m[2])}</span><span>${b ? `내 최고 ${fmtT(b)}` : "아직 기록 없음"}</span><span class="dm">3바퀴 · 상대 6대</span>`; };
+                        onSel = (i) => { const d = box.querySelector(".inf"), ci = i - 1; if (d && ci >= 0 && ci < COURSES.length) d.innerHTML = inf(ci); };
+                        return `<div class="pg">${head("경주", "코스를 누르면 바로 출발합니다 · 동메달부터 다음 코스가 열립니다")}<div class="cds c5">${COURSES.map((co, i) => { const ok = courseOpen(i), md = medalOf(i, bestOf(i)); return B(`${map(i)}<span class="t" style="font-size:1.05em">${co.name}</span><span class="ft" style="color:${md ? MEDALC[md] : ""}">${ok ? (md ? `${MEDAL[md]}메달 · ${fmtT(bestOf(i))}` : `${sname(co.p)} 행성`) : "잠김"}</span>`, () => startRace(i), "cd", !ok); }).join("")}</div><div class="inf">${inf(nextCourse())}</div></div>`;
+                    },
+                    ship() {
+                        const top = (k) => Math.max(...SHIPS.map((s) => s[k])), low = (k) => Math.min(...SHIPS.map((s) => s[k])), pc = (s, k) => Math.round(45 + 55 * (s[k] - low(k)) / (top(k) - low(k))), D = ["무난하게 다루기 쉬움", "빠르지만 크게 돎", "느리지만 잘 돎"], C = ["#f4f1f8", "#8fc4ff", "#8ff0b4"];
+                        return `<div class="pg">${head("기체 고르기", "미션 · 경주 · 대전에 모두 쓰입니다")}<div class="cds c3">${SHIPS.map((s, i) => { const w = 40 * s.wing; return B(`<svg viewBox="-52 -46 104 92"><path d="M0-42 5-20 7-6 ${w} 18 ${w} 25 8 20 8 29 18 38 18 42 0 38-18 42-18 38-8 29-8 20-${w} 25-${w} 18-7-6-5-20Z" fill="${C[i]}" stroke="#0b1626" stroke-width="1.5"/><path d="M0-27 3-15 0-7-3-15Z" fill="#1d6fd0"/></svg><span class="t">${s.name.split(" ")[0]}</span><small>${D[i]}</small><span class="br">${[["속도", "cruise"], ["가속", "boost"], ["선회", "yaw"], ["상승", "pitch"]].map(([n, k]) => `<span>${n}</span><i><i style="width:${pc(s, k)}%"></i></i>`).join("")}</span><span class="ft">${i === ship ? "사용 중" : "누르면 바꿉니다"}</span>`, () => { ship = i; saveOpts(); SND.fx("ok", { v: 0.3, j: 0 }); sig = ""; }, "cd" + (i === ship ? " pk" : "")); }).join("")}</div></div>`;
+                    },
+                    set() {
+                        const fl = !menu;
+                        return `<div class="pg mid"><div class="bx w"><div class="hd">${B("← 뒤로", back)}<h2>설정</h2></div>${seg("배경음", SND.VNAME, vMus, (i) => { vMus = i; SND.set(vMus, vFx); saveOpts(); })}${seg("효과음", SND.VNAME, vFx, (i) => { vFx = i; SND.set(vMus, vFx); saveOpts(); setTimeout(() => SND.fx("ok", { v: 0.35, j: 0 }), 90); })}`
+                            + seg("그래픽", ["고화질", "픽셀"], HQ ? 0 : 1, (i) => { if (!HR || HQ === !i) return; gfx = !i; setGfx(gfx); saveOpts(); reload(); }, !HR || !!netRace) + seg("나무", ["많이", "적게"], TREE_K < 1 ? 1 : 0, (i) => { const k = i ? 0.35 : 1; if (k === TREE_K) return; TREE_K = k; saveOpts(); reload(); }, !!netRace)
+                            + nickRow("온라인 순위와 대전에 보입니다") + `<p class="dm">${netRace ? "대전 중에는 그래픽을 바꿀 수 없습니다." : fl ? "그래픽 · 나무를 바꾸면 지금 판을 처음부터 다시 시작합니다." : "화면이 끊기면 그래픽은 픽셀, 나무는 적게로 바꿔 보세요."}</p></div></div>`;
+                    },
+                    help() {
+                        const R = (k, t) => `<div><span>${k}</span><span>${t}</span></div>`;
+                        return `<div class="pg mid"><div class="bx w"><div class="hd">${B("← 뒤로", back)}<h2>조작법</h2></div>` + (TOUCH
+                            ? `<div class="ks">${R("<b>◀ ▶</b>", "좌우로 돌기")}${R("<b>오름 · 내림</b>", "높이 조절")}${R("<b>가속</b>", "누르는 동안 빠르게 (연료 소모)")}${R("<b>롤</b>", "옆으로 굴러 총알 피하기")}${R("<b>발사 · 미사일</b>", "미션에서 공격")}${R("<b>무기</b>", "무기 바꾸기")}${R("<b>기울임</b>", "휴대폰을 돌려 조종")}${R("<b>뒤</b>", "누르는 동안 뒤 보기")}</div>`
+                            : `<div class="ks">${R(K("←", "→"), "좌우로 돌기")}${R(K("↓"), "올라가기")}${R(K("↑"), "내려가기")}${R(K("Shift"), "가속 (연료 소모)")}${R(K("Space"), "쏘기")}${R(K("F"), "미사일")}${R(K("1") + "~" + K("5"), "무기 고르기")}${R(K("R"), "옆으로 구르기")}${R(K("C"), "시점 바꾸기")}${R(K("X"), "뒤 보기")}${R(K("P"), "멈춤 메뉴")}${R(K("K", "J"), "배경음 · 효과음 크기")}</div><p class="dm">마우스로도 조종합니다: 화면 가운데에서 움직인 쪽으로 돌고, 왼쪽 단추로 쏘고, 오른쪽 단추로 미사일을 쏩니다.</p>`)
+                            + `<p><b>경주</b> 노란 링을 차례로 지나 3바퀴를 돕니다. 낮게 날거나 상대 바로 뒤에 붙으면 연료가 찹니다.</p><p><b>미션</b> 화면 위에 나오는 목표를 차례로 끝냅니다. 하늘색 표시를 따라가세요.</p></div></div>`;
+                    },
+                    pause() {
+                        const res = () => { paused = false; netMenu = false; sig = ""; };
+                        return `<div class="pg mid" style="background:rgba(8,16,28,.6)"><div class="bx"><h2>${netRace ? "메뉴" : "잠시 멈춤"}</h2><p class="dm">${game === "race" ? COURSES[rc].name : mname(mi)}${netRace ? " · 대전은 멈추지 않습니다" : ""}</p>${B("계속하기", res, "go")}${netRace ? "" : B("처음부터 다시", () => { res(); if (game === "race") startRace(rc); else startMissionFresh(mi); })}${B("설정", () => open("set"))}${B("조작법", () => open("help"))}${B(netRace ? "방 나가기" : "처음 화면으로", () => { res(); goHome(); })}</div></div>`;
+                    },
+                    result() {
+                        if (game !== "race") { const nx = mi + 1; return `<div class="pg mid" style="background:rgba(8,16,28,.5)"><div class="bx"><h2 class="ok">미션 완료!</h2><p>${mname(mi)}</p><div class="tb" style="grid-template-columns:1fr auto"><span class="dm">점수</span><b>${score.toLocaleString()}</b><span class="dm">격추</span><b>${kills}대</b><span class="dm">남은 실드</span><b>${Math.max(0, Math.round(shield))}%</b></div>${B(`다음 미션<small>${sname(MISSIONS[nx].p)} 행성 · ${mname(nx)}</small>`, () => { hint = 0; loadMission(nx, false); }, "go")}${B("이 미션 다시", () => startMissionFresh(mi))}${B("미션 고르기", () => { planet = MISSIONS[nx].p; goHome("mission"); })}</div></div>`; }
+                        const m = race.medal, mt = medalT(rc), nx = rc + 1 < COURSES.length && courseOpen(rc + 1), left = netRace ? specList().length : 0;
+                        return `<div class="pg mid" style="background:rgba(8,16,28,.5)"><div class="bx w"><div class="rs"><div><p class="dm">${COURSES[rc].name}</p><div class="bg">${race.place}위</div><p style="font-size:1.4em;font-weight:800">${fmtT(race.fin)}${race.nb ? ` <span class="ok">새 기록!</span>` : ""}</p><p style="color:${MEDALC[m]};font-weight:800">${m ? `${MEDAL[m]}메달` : "메달 없음"}</p><p class="dm">${m < 3 ? `${MEDAL[m + 1]}메달은 ${fmtT(mt[2 - m])} 안에 들어오면 됩니다` : "가장 높은 메달입니다"}</p><p class="dm">${race.laps.map((x, i) => `${i + 1}바퀴 ${fmtT(x)}`).join("<br>")}</p></div>`
+                            + `<div class="tb">${standings().map((q, i) => `<span class="${q.me ? "me" : "dm"}">${i + 1}위</span><span class="${q.me ? "me" : ""}">${esc(q.name)}</span><span class="dm">${q.fin ? fmtT(q.fin) : "달리는 중"}</span>`).join("")}</div>${race.rank && race.rank.length && !netRace ? `<div class="tb"><b style="grid-column:1/4">온라인 순위</b>${race.rank.slice(0, 6).map((q, i) => `<span class="dm">${i + 1}</span><span>${esc(q.name)}</span><span class="dm">${fmtT(q.time)}</span>`).join("")}</div>` : ""}</div>`
+                            + (race.opened ? `<p class="ok"><b>새 코스가 열렸습니다: ${COURSES[rc + 1].name}</b></p>` : "")
+                            + `<div class="rw">${netRace ? B("대기실로", netBack, "go") + (left ? B(`남은 사람 보기 (${left})`, specNext) : "") + B("방 나가기", () => goHome()) : (nx ? B("다음 코스", () => startRace(rc + 1), "go") : "") + B("다시 달리기", () => startRace(rc), nx ? "" : "go") + B("코스 고르기", () => goHome("race"))}</div></div></div>`;
+                    },
+                    spec: () => `<div class="sp"><b>관전 중: ${esc(netRace.spec.q.name)}</b>${B("다음 기체", specNext, "go")}${B("대기실로", netBack)}</div>`,
+                    fly() {
+                        const h = hint > 0 && !TOUCH && cam !== 1 && !netRace ? `<div class="hn"${game === "race" ? ' style="bottom:3%"' : ""}><span>${K("←", "→")} 돌기</span><span>${K("↓")} 올라가기</span><span>${K("↑")} 내려가기</span><span>${K("Shift")} 가속</span>${game === "race" ? "" : `<span>${K("Space")} 쏘기</span><span>${K("F")} 미사일</span>`}</div>` : "";
+                        return h + `<div class="tr">${B(TOUCH ? "시점" : `시점 ${K("C")}`, () => { cam = (cam + 1) % 3; camPos = null; SND.fx("nav", { v: 0.3 }); })}${B(TOUCH ? "메뉴" : `메뉴 ${K("P")}`, menuOpen)}</div>`;
+                    },
+                    l_home: () => `<div class="pg mid"><div class="bx w"><div class="hd">${B("← 뒤로", () => netKey("b"))}<h2>친구와 대전</h2></div>${nickRow("상대에게 보이는 이름")}<div class="rw">${B("방 만들기<small>방 번호를 친구에게 알려 주세요</small>", () => netKey("1"), "go")}${B("방 들어가기<small>받은 번호 4자리를 넣습니다</small>", () => netKey("2"))}</div><p class="${lob.err ? "er" : "dm"}">${lob.busy ? "연결 중…" : esc(lob.err || "남는 자리는 컴퓨터가 채워 모두 7대가 달립니다.")}</p></div></div>`,
+                    l_code: () => `<div class="pg mid"><div class="bx"><div class="hd">${B("← 뒤로", () => netKey("b"))}<h2>방 번호</h2></div><div class="cod">${(lob.code + "····").slice(0, 4)}</div><div class="kp">${[1, 2, 3, 4, 5, "지움", 6, 7, 8, 9, 0].map((n) => B(String(n), () => netKey(n === "지움" ? "Backspace" : String(n)))).join("")}</div>${B("들어가기", () => netKey("Enter"), "go", lob.code.length < 4 || lob.busy)}<p class="er">${lob.busy ? "연결 중…" : esc(lob.err)}</p></div></div>`,
+                    l_room() {
+                        const v = room.view(), ci = v.course % COURSES.length, me = v.players.length;
+                        return `<div class="pg mid"><div class="bx w"><div class="rs"><div><p class="dm">방 번호</p><div class="cod">${room.code}</div>${WEB() && WEB().share ? B(codeMsg || "초대 링크 보내기", async () => { codeMsg = (await WEB().share(room.code)) || ""; setTimeout(() => { codeMsg = ""; }, 1800); }) : ""}<p style="margin-top:.8em" class="dm">참가자</p>${[0, 1, 2, 3].map((i) => { const q = v.players[i]; return `<p class="${q ? (q.me ? "me" : "") : "dm"}">${q ? `${esc(q.name)}${q.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""} · ${q.w}승${q.f && q.f.n === v.rn && v.rn ? ` · ${fmtT(q.f.t / 1000)}` : ""}` : "빈자리"}</p>`; }).join("")}</div>`
+                            + `<div style="display:flex;flex-direction:column;gap:.5em"><p class="dm">코스</p><b style="font-size:1.3em">${ci + 1}. ${COURSES[ci].name}</b><div style="height:9em;display:flex">${map(ci).replace("<svg ", '<svg style="width:100%;height:100%" ')}</div>${v.host ? `<div class="rw">${B("← 이전", () => netKey("ArrowLeft"))}${B("다음 →", () => netKey("ArrowRight"))}</div>` : ""}</div></div>`
+                            + `<p class="${lob.err ? "er" : "dm"}">${esc(lob.err || (v.host ? (me < 2 ? "친구가 들어오면 출발할 수 있습니다." : "모두 모였으면 출발하세요.") : "방장이 출발시키기를 기다리는 중입니다."))}</p><div class="rw">${v.host ? B("출발", () => netKey("Enter"), "go", me < 2) : ""}${B(`기체: ${SHIPS[ship].name.split(" ")[0]}`, () => { ship = (ship + 1) % SHIPS.length; saveOpts(); sig = ""; })}${B("방 나가기", () => netKey("b"))}</div></div></div>`;
+                    },
+                };
+                const startMissionFresh = (i) => { hint = 0; loadMission(i, false); paused = false; };
+                function menuOpen() { if (mode === "done" || mode === "over") return; if (netRace) netMenu = true; else paused = true; keys = {}; sig = ""; sel = 0; SND.fx("nav", { v: 0.3 }); }
+                function scr() {
+                    if (menu) return lob ? "l_" + lob.scr : page; if (mode === "over") return ""; if (sub) return sub; if (paused || netMenu) return "pause";
+                    if (mode === "done") return netRace && netRace.spec ? "spec" : doneT > 1 ? "result" : ""; return "fly";
+                }
+                const mark = () => { const L = box.querySelectorAll("[data-a]"); L.forEach((b, i) => b.classList.toggle("on", i === sel && cur !== "fly" && cur !== "spec" && !TOUCH)); if (onSel) onSel(sel); };
+                function step(dt = 0) {
+                    if (cur === "fly" && !(game === "race" && race.cd > 0)) hint -= dt; if (netMenu && (!netRace || mode === "done")) netMenu = false; if (!paused && !netMenu && !menu && sub) sub = "";
+                    const s = scr(); let g = s;
+                    if (s === "fly") g += (hint > 0) + "|" + (cam === 1) + game; else if (s === "home") g += WEB() ? WEB().isFull() : ""; else if (s === "result") g += game === "race" ? standings().map((q) => q.name + (q.fin || "")).join() + (race.rank ? race.rank.length + JSON.stringify(race.rank[0] || "") : "") : ""; else if (s === "spec") g += netRace.spec.q.name;
+                    else if (s.startsWith("l_")) { g += JSON.stringify(lob) + codeMsg; if (s === "l_room") { if (!room) return; const v = room.view(); g += v.course + "|" + v.host + v.rn + v.players.map((q) => [q.name, q.w, q.me, q.f && q.f.n, q.f && q.f.t]).join(); } }
+                    if (g === sig) return; const f = document.activeElement; if (s === cur && f && f.matches && f.matches("[data-nick]") && box.contains(f)) { if (s !== "l_room") return; }
+                    const same = s === cur, sc = same && box.querySelector(".bx") ? box.querySelector(".bx").scrollTop : 0; sig = g; cur = s; acts = []; onSel = null; box.innerHTML = PG[s] ? PG[s]() : "";
+                    const L = [...box.querySelectorAll("[data-a]")]; if (!same) moved = false; if (!same || (s === "l_room" && !moved)) { sel = Math.max(0, L.findIndex((b) => b.classList.contains("go"))); if (s === "mission") sel = Math.max(0, L.findIndex((b) => b.classList.contains("cd") && !b.disabled && b.querySelector(".ft b"))) || L.findIndex((b) => b.classList.contains("cd") && !b.disabled); if (s === "race") sel = nextCourse() + 1; if (s === "ship") sel = ship + 1; } sel = Math.min(sel, Math.max(0, L.length - 1)); if (!same && L[sel] && L[sel].disabled && s !== "l_room") sel = Math.max(0, L.findIndex((b, i) => i > 0 && !b.disabled)); mark(); if (sc) box.querySelector(".bx").scrollTop = sc;
+                }
+                const run = (i) => { const b = box.querySelector(`[data-a="${i}"]`); if (!b || b.disabled) return; const s0 = sig; moved = true; sel = i; SND.fx("nav", { v: 0.3 }); const f = acts[i]; f(); if (sig === s0) mark(); };
+                function move(k) {   // 방향키: 그쪽에서 가장 가까운 단추로
+                    const L = [...box.querySelectorAll("[data-a]")], a = L[sel]; if (!a) return; const r = a.getBoundingClientRect(), hz = k === "ArrowLeft" || k === "ArrowRight", d = k === "ArrowLeft" || k === "ArrowUp" ? -1 : 1; let bi = -1, bv = 1e9;
+                    L.forEach((b, i) => { if (i === sel || b.disabled) return; const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - r.left - r.width / 2, dy = q.top + q.height / 2 - r.top - r.height / 2, m = (hz ? dx : dy) * d, lap = hz ? Math.max(0, Math.max(q.top, r.top) - Math.min(q.bottom, r.bottom)) : Math.max(0, Math.max(q.left, r.left) - Math.min(q.right, r.right)); if (m < 4) return; const v = m + (lap > 0 ? 1000 : 0) + lap * 4 + Math.abs(hz ? dy : dx) * 0.2; if (v < bv) { bv = v; bi = i; } });
+                    if (bi >= 0) { moved = true; sel = bi; mark(); L[bi].scrollIntoView({ block: "nearest" }); SND.fx("nav", { v: 0.2 }); }
+                }
+                function key(k, rep) {   // true = 메뉴가 처리함
+                    const s = scr(); if (s === "fly") return false; if (s === "") return true;
+                    if (s === "spec") { if (k === " " && !rep) specNext(); else if (k === "Enter") netBack(); else if (k === "b" || k === "p") goHome(); sig = ""; return true; }
+                    if (k.startsWith("Arrow")) { move(k); return true; } if (rep) return true;
+                    if (s === "l_code" && /^([0-9]|Backspace)$/.test(k)) { netKey(k); return true; } if (s === "l_code" && k === "Enter" && lob.code.length === 4) { netKey(k); return true; } if (s === "l_home" && (k === "1" || k === "2")) { netKey(k); return true; }
+                    if (s === "home" && /^[123]$/.test(k)) { if (k === "1") startMission(Math.min(unlock, MISSIONS.length - 1)); else if (k === "2") startRace(nextCourse()); else if (NET) { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; } return true; }
+                    if (s === "result" && netRace && k === " " && specList().length) { specNext(); return true; } if (k === "Enter" || k === " ") run(sel); else if (k === "p" && s === "pause") { paused = netMenu = false; } else if (k === "b" || k === "Backspace") { if (s.startsWith("l_")) netKey("b"); else if (s === "pause") { paused = netMenu = false; } else if (s !== "home" && s !== "result") back(); }
+                    return true;
+                }
+                root.addEventListener("mousedown", (e) => { e.stopPropagation(); if (!e.target.closest("input")) { e.preventDefault(); const f = document.activeElement; if (f && f.matches && f.matches("[data-nick]")) f.blur(); const w = host.closest(".gm-window"); if (w) w.focus(); } });
+                root.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) run(Number(b.dataset.a)); });
+                root.addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; const b = e.target.closest("[data-a]"); if (b && !b.disabled && Number(b.dataset.a) !== sel) { sel = Number(b.dataset.a); mark(); } });
+                root.addEventListener("contextmenu", (e) => e.preventDefault());
+                root.addEventListener("keydown", (e) => { if (e.target.matches("input")) { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.target.blur(); const w = host.closest(".gm-window"); if (w) w.focus(); } } });
+                root.addEventListener("input", (e) => { if (e.target.matches("[data-nick]") && nick()) { nick().value = e.target.value; nick().dispatchEvent(new Event("input")); } });
+                return { step, key, scr, open, menuOpen, nav, stop() { ro.disconnect(); root.remove(); PAGE.at = Date.now(); if (!menu) PAGE.n = "home"; } };
+            })();
+
             try { loadMission(unlock, true); menu = true; } catch (err) { return fail("세계 만들기 실패: " + String(err.message || err).slice(0, 40)); }
             raf = requestAnimationFrame(loop);
 
@@ -2307,9 +2384,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (craft !== 0 || mode !== "air" || roll360 || rollCd > 0) return;
                 roll360 = { t: 0, dir: (keys.ArrowLeft || keys.a) ? -1 : 1 }; rollCd = 1.4; SND.fx("roll", { v: 0.6 });
             }
-            const menuAt = () => (NET ? (mx < -0.28 ? 0 : mx < 0.28 ? 1 : 2) : mx < 0 ? 0 : 1);
-            const onMove = (e) => { const rc = c.getBoundingClientRect(); if (!rc.width) return; mx = ((e.clientX - rc.left) / rc.width) * 2 - 1; my = ((e.clientY - rc.top) / rc.height) * 2 - 1; mouseT = t; if (menu && !lob) menuSel = menuAt(); };
-            const onDown = (e) => { if (menu) { if (e.button === 0 && !lob) { onMove(e); menuGo(menuAt()); } return; } if (e.button === 0) keys[" "] = true; else if (e.button === 2) { if (craft === 0 && (e.shiftKey || e.ctrlKey)) barrelRoll(); else keys.f = true; } };
+            const onMove = (e) => { const rc = c.getBoundingClientRect(); if (!rc.width) return; mx = ((e.clientX - rc.left) / rc.width) * 2 - 1; my = ((e.clientY - rc.top) / rc.height) * 2 - 1; mouseT = t; };
+            const onDown = (e) => { if (menu || paused) return; if (e.button === 0) keys[" "] = true; else if (e.button === 2) { if (craft === 0 && (e.shiftKey || e.ctrlKey)) barrelRoll(); else keys.f = true; } };
             const onUp = (e) => { if (e.button === 0) keys[" "] = false; };
             const onCtx = (e) => e.preventDefault();
             c.addEventListener("mousemove", onMove); c.addEventListener("mousedown", onDown); window.addEventListener("mouseup", onUp); c.addEventListener("contextmenu", onCtx);
@@ -2319,36 +2395,22 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const inst = {
                 join(code) { if (!NET || !/^[0-9]{4}$/.test(code)) return; netLeave(); if (!menu) loadRace(rc); menu = true; menuSel = 2; keys = {}; lob = { scr: "home", code: "", err: "", busy: false }; netEnter(NET.join(code, ship)); },
                 open: (i) => (i >= MISSIONS.length ? courseOpen(i - MISSIONS.length) : canPlay(i)),
-                buttons: [{ label: "처음 화면", key: "b", title: "B · 모드 고르기" }, { label: "시점 바꾸기", key: "c", title: "C" }, { label: "기체 바꾸기", key: "v", title: "V · 팔콘 / 스트라이커 / 스왈로" }, { label: "무기", key: "z", title: "Z · 1~5" }, { label: "나무 적게", key: "g", title: "G · 느린 PC 용", on: () => TREE_K < 1 }, { label: "고화질", key: "t", title: "T · 고화질 / 픽셀 화면", on: () => HQ }, { label: "배경음", key: "k", title: "K · 배경음 크기: 보통 → 작게 → 끔 → 크게", on: () => vMus > 0 }, { label: "효과음", key: "j", title: "J · 효과음 · 엔진 소리 크기", on: () => vFx > 0 }, { label: "단축키 설명", key: "h", title: "H · 화면 오른쪽 설명 켜기/끄기", on: () => keyHelp }, { label: "멈춤", key: "p", title: "P", on: () => paused }],
-                choice: { label: "미션/코스", items: [...MISSIONS.map((m, i) => `${i + 1}. ${THEMES[m.p].name.split(" ")[0]} · ${m.name}`), ...COURSES.map((co, i) => `경주 ${i + 1}. ${THEMES[co.p].name.split(" ")[0]} · ${co.name}`)], get: () => (game === "race" ? MISSIONS.length + rc : mi),
+                buttons: [{ label: "메뉴", key: "p", title: "P · 멈춤 메뉴" }],
+                pick: { label: "미션/코스", items: [...MISSIONS.map((m, i) => `${i + 1}. ${THEMES[m.p].name.split(" ")[0]} · ${m.name}`), ...COURSES.map((co, i) => `경주 ${i + 1}. ${THEMES[co.p].name.split(" ")[0]} · ${co.name}`)], get: () => (game === "race" ? MISSIONS.length + rc : mi),
                     set: (i) => { netLeave(); menu = false; if (i >= MISSIONS.length) { const ci = i - MISSIONS.length; if (!courseOpen(ci)) { msg = `경주 ${ci + 1} 은 잠겨 있습니다 (앞 코스에서 동메달 이상을 따면 열림)`; msgT = 2.5; SND.fx("no", { v: 0.35, j: 0 }); return; } paused = false; loadRace(ci); return; } if (!canPlay(i)) { msg = `미션 ${i + 1} 은 아직 잠겨 있습니다 (앞 미션을 끝내면 열림)`; msgT = 2; SND.fx("no", { v: 0.35, j: 0 }); return; } paused = false; loadMission(i, true); } },
-                choice2: { label: "모드", items: ["미션", "경주"], get: () => (game === "race" ? 1 : 0), set: (i) => { netLeave(); menu = false; paused = false; if (i === 1) loadRace(rc); else loadMission(Math.min(mi, unlock), true); } },
                 key(e) {
                     const k = norm(e.key); if (GAMEKEYS.includes(e.key) && e.preventDefault) e.preventDefault();
                     if ((k === "k" || k === "j") && !e.ctrlKey) { if (!e.repeat) volKey(k); return; }
-                    if (menu && lob) { if (e.preventDefault) e.preventDefault(); if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); SND.fx("nav", { v: 0.3 }); } else netKey(k); return; }
-                    if (menu) {
-                        const last = NET ? 2 : 1;
-                        if (k === "ArrowLeft" || k === "a") { menuSel = Math.max(0, menuSel - 1); SND.fx("nav", { v: 0.3 }); }
-                        else if (k === "ArrowRight" || k === "d") { menuSel = Math.min(last, menuSel + 1); SND.fx("nav", { v: 0.3 }); }
-                        else if (k === "1" || k === "2" || (k === "3" && NET)) menuGo(Number(k) - 1);
-                        else if (k === "Enter" || k === " ") menuGo(menuSel);
-                        else if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); SND.fx("nav", { v: 0.3 }); }
-                        else if (k === "g") { TREE_K = TREE_K < 1 ? 1 : 0.35; saveOpts(); if (game === "race") loadRace(rc); else loadMission(mi, true); menu = true; }
-                        else if (k === "t" && HR) { gfx = !HQ; setGfx(gfx); saveOpts(); SND.fx("nav", { v: 0.3 }); if (game === "race") loadRace(rc); else loadMission(mi, true); menu = true; }
-                        return;
-                    }
+                    if (ui.key(k, !!e.repeat)) return;
+                    if (k === "p" || k === "b") { ui.menuOpen(); return; } if (k === "h") { ui.menuOpen(); ui.open("help"); return; }
                     if (netRace) {   // 대전 중에는 다시 시작 · 멈춤이 없다
-                        if (k === "b") { netLeave(); menu = true; menuSel = 2; keys = {}; loadRace(rc); SND.fx("nav", { v: 0.3 }); return; }
                         if (k === "Enter" && mode === "done" && doneT > 1) { netBack(); return; }
                         if (k === " " && mode === "done") { if (doneT > 0.8 && !e.repeat) specNext(); return; }
                         if (["t", "g", "v", "p", "n", "Enter"].includes(k)) return;
                     }
                     if (k === "t") { gfx = !HQ; if (gfx && !HR) { gfx = false; msg = "이 PC 에서는 고화질을 쓸 수 없습니다"; msgT = 2.5; return; } setGfx(gfx); saveOpts(); SND.fx("nav", { v: 0.3 }); if (game === "race") loadRace(rc); else loadMission(mi, false); msg = HQ ? "그래픽: 고화질" : "그래픽: 픽셀"; msgT = 2.5; return; }
-                    if (k === "h") { keyHelp = !keyHelp; saveOpts(); SND.fx("nav", { v: 0.3 }); return; }
-                    if (k === "b") { menu = true; menuSel = game === "race" ? 1 : 0; keys = {}; SND.fx("nav", { v: 0.3 }); return; }
+                    
                     if (k === "c") { cam = (cam + 1) % 3; camPos = null; SND.fx("nav", { v: 0.3 }); return; }
-                    if (k === "p") { if (mode === "air" || mode === "tunnel") paused = !paused; return; }
                     if (k === "z") { for (let d = 1; d <= 5; d++) { const j = (wi + d) % 5; if (j === 0 || ammo[j] > 0) { wi = j; break; } } SND.fx("nav", { v: 0.3 }); return; }
                     if (k === "r") { barrelRoll(); return; }
                     if (k === "v") { ship = (ship + 1) % SHIPS.length; saveOpts(); SND.fx("nav", { v: 0.3 }); if (game === "race") { loadRace(rc); msg = `기체: ${SHIPS[ship].name} — 처음부터 다시`; } else msg = `기체: ${SHIPS[ship].name}`; msgT = 2.5; return; }
@@ -2360,9 +2422,9 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (!e.repeat && e.type !== "keydown") setTimeout(() => { keys[k] = false; }, 150);   // 버튼처럼 한 번만 눌린 키(자동 검사 등)
                 },
                 keyup(e) { keys[norm(e.key)] = false; },
-                _dbg: () => ({ SND, soundStep,  get room() { return room; }, get lob() { return lob; }, get netRace() { return netRace; }, get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; topYaw = null; present(F0); }, get keys() { return keys; }, get enemies() { return enemies; }, get camPos() { return camPos; }, get shield() { return shield; }, addDrone(p, f) { enemies.push({ p, f, cd: 9, hp: 3 }); }, setHit(a) { hitDir = { a, t }; }, draw() { present(F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, get cam() { return cam; }, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
+                _dbg: () => ({ SND, soundStep, uiStep: ui.step, get ui() { return ui.scr(); }, uiNav: ui.nav, set doneT(v) { doneT = v; }, set paused(v) { paused = v; }, get paused() { return paused; },  get room() { return room; }, get lob() { return lob; }, get netRace() { return netRace; }, get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; topYaw = null; present(F0); }, get keys() { return keys; }, get enemies() { return enemies; }, get camPos() { return camPos; }, get shield() { return shield; }, addDrone(p, f) { enemies.push({ p, f, cd: 9, hp: 3 }); }, setHit(a) { hitDir = { a, t }; }, draw() { present(F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, get cam() { return cam; }, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
                 stop() {
-                    netLeave(); cancelAnimationFrame(raf); raf = 0; SND.stop();
+                    netLeave(); cancelAnimationFrame(raf); raf = 0; SND.stop(); ui.stop();
                     c.removeEventListener("mousemove", onMove); c.removeEventListener("mousedown", onDown); window.removeEventListener("mouseup", onUp); c.removeEventListener("contextmenu", onCtx);
                     try { const ext = gl.getExtension("WEBGL_lose_context"); if (ext) ext.loseContext(); } catch { /* 무시 */ }
                 },
