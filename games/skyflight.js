@@ -1315,11 +1315,11 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 txt("실시간 대전", mid, 34, P.mint, 24, "center", true);
                 if (L.scr === "home") {
                     txt("1  방 만들기", mid, 100, P.white, 16, "center", true); txt("2  방 번호로 들어가기", mid, 128, P.white, 16, "center", true);
-                    txt("화면 아래 '순위 닉네임' 칸의 이름이 상대에게 보입니다", mid, 176, P.dim, 9, "center"); txt("B: 뒤로", mid, 236, P.dim, 10, "center");
+                    txt("화면 아래 '순위 닉네임' 칸의 이름이 상대에게 보입니다", mid, 176, P.dim, 9, "center"); if (!window.SKY_TOUCH) txt("B: 뒤로", mid, 236, P.dim, 10, "center");
                 } else if (L.scr === "code") {
                     txt("친구에게 받은 방 번호 4자리를 누르세요", mid, 90, P.ink, 11, "center");
                     txt((L.code + "____").slice(0, 4).split("").join(" "), mid, 120, P.yellow, 30, "center", true);
-                    txt("Enter: 들어가기 · Backspace: 지우기 · B: 뒤로", mid, 236, P.dim, 10, "center");
+                    if (!window.SKY_TOUCH) txt("Enter: 들어가기 · Backspace: 지우기 · B: 뒤로", mid, 236, P.dim, 10, "center");
                 } else if (room) {
                     const v = room.view(), co = COURSES[v.course % COURSES.length];
                     txt(`방 번호 ${room.code}`, mid, 68, P.yellow, 20, "center", true);
@@ -1327,7 +1327,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     for (let i = 0; i < 4; i++) { const q = v.players[i]; txt(q ? `${i + 1}. ${q.name}${q.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""}` : `${i + 1}. 빈자리`, mid, 120 + i * 14, q ? (q.me ? P.yellow : P.white) : P.dim, 11, "center", !!q); }
                     txt(`컴퓨터 경쟁기 ${7 - Math.max(1, v.players.length)}대가 함께 달립니다`, mid, 182, P.dim, 9, "center");
                     txt(v.host ? (v.players.length < 2 ? "친구에게 방 번호를 알려 주세요" : "Enter: 출발") : "방장이 출발시키기를 기다립니다", mid, 206, Math.floor(t * 2) % 2 ? P.white : P.dim, 12, "center", true);
-                    txt(`${v.host ? "← →: 코스 · " : ""}V: 기체 (${SHIPS[ship].name.split(" ")[0]}) · B: 나가기`, mid, 236, P.dim, 10, "center");
+                    if (!window.SKY_TOUCH) txt(`${v.host ? "← →: 코스 · " : ""}V: 기체 (${SHIPS[ship].name.split(" ")[0]}) · B: 나가기`, mid, 236, P.dim, 10, "center");
                 }
                 if (L.busy) txt("연결 중…", mid, 256, P.cyan, 10, "center"); else if (L.err) txt(L.err, mid, 256, P.red, 10, "center", true);
             }
@@ -1987,7 +1987,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (race.cd <= 0) for (const [d, r] of race.rivals.map((r) => [V.len(V.sub(r.p, pl.p)), r]).sort((a, b) => a[0] - b[0]).filter((q) => q[0] > 12 && q[0] < 900).slice(0, 3)) { const q = proj(VP, V.add(r.p, [0, 7, 0])); if (onScr(q)) txt(`${r.q.name} ${Math.round(d)}m`, q.x, q.y - 9, r.q.col, 7, "center"); }
                     const up = race.up > 0;
                     const SX = cam === 1 && HQ ? 40 : cam === 1 ? VW - 92 : 8, SY = cam === 1 && HQ ? 60 : cam === 1 ? 118 : 58; txt(`${race.place}위`, SX, SY, up ? P.mint : race.place <= 3 ? P.yellow : P.white, up ? 22 : 18, "left", true); txt(`/ ${race.rivals.length + 1}`, SX + 34, SY + 8, P.dim, 9);
-                    if (cam !== 1 && !lookBack) standings().forEach((q, i) => txt(`${i + 1} ${q.name}`, 8, SY + 24 + i * 10, q.me ? P.yellow : q.col, 8, "left", q.me));
+                    if (cam !== 1 && !lookBack && !window.SKY_TOUCH) standings().forEach((q, i) => txt(`${i + 1} ${q.name}`, 8, SY + 24 + i * 10, q.me ? P.yellow : q.col, 8, "left", q.me));
                     if (race.slip > 0 && cam === 1) txt("뒤에 붙음 — 연료 충전", VW / 2, cam === 1 ? (HQ ? 196 : 144) : 94, P.mint, 9, "center", true);
                 }
                 const lap = Math.min(LAPS, race.laps.length + 1), cur = race.cd > 0 ? 0 : (mode === "done" ? race.fin : t - race.t0);
@@ -2016,6 +2016,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 }
             }
             function keyPanel() {   // 화면 오른쪽 단축키 설명 (H 로 숨김)
+                if (window.SKY_TOUCH) return;
                 if (cam === 1 && OX < 50) { if (keyHelp) txt("H: 단축키 설명 (다른 시점에서 보임)", VW - 8, 140, P.dim, 8, "right"); return; }
                 const x = VW - 100, y0 = cam === 1 && !HQ ? 152 : cam === 1 ? 34 : 44, rh = cam === 1 && !HQ ? 8.6 : 10;
                 if (!keyHelp) { txt("H: 단축키", VW - 6, y0, P.dim, 8, "right"); return; }
@@ -2166,7 +2167,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     if (!e.repeat && e.type !== "keydown") setTimeout(() => { keys[k] = false; }, 150);   // 버튼처럼 한 번만 눌린 키(자동 검사 등)
                 },
                 keyup(e) { keys[norm(e.key)] = false; },
-                _dbg: () => ({ get room() { return room; }, get lob() { return lob; }, get netRace() { return netRace; }, get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; topYaw = null; present(F0); }, get keys() { return keys; }, get enemies() { return enemies; }, get camPos() { return camPos; }, get shield() { return shield; }, addDrone(p, f) { enemies.push({ p, f, cd: 9, hp: 3 }); }, setHit(a) { hitDir = { a, t }; }, draw() { present(F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
+                _dbg: () => ({ get room() { return room; }, get lob() { return lob; }, get netRace() { return netRace; }, get pl() { return pl; }, get mode() { return mode; }, get menu() { return menu; }, get W() { return W; }, get HR() { return HR; }, set rs(v) { rs = v; setGfx(HQ); }, get rs() { return rs; }, get HQ() { return HQ; }, freeze() { cancelAnimationFrame(raf); raf = 0; }, step(d) { F0 = update(d); }, shot() { if (!F0) F0 = frameOf(); camPos = null; topYaw = null; present(F0); }, get keys() { return keys; }, get enemies() { return enemies; }, get camPos() { return camPos; }, get shield() { return shield; }, addDrone(p, f) { enemies.push({ p, f, cd: 9, hp: 3 }); }, setHit(a) { hitDir = { a, t }; }, draw() { present(F0); }, unmenu() { menu = false; }, setCam(v) { cam = v; }, set t(v) { t = v; }, loadMission, get race() { return race; }, get game() { return game; }, get rush() { return rush; }, loadRace, ground, inBld, medalT, courseOpen, get VW() { return VW; }, get ship() { return ship; }, get goals() { return goals; }, get gi() { return gi; }, get boss() { return boss; }, get tn() { return tn; }, get TN() { return TN; }, PADS, enterTunnel, goalDone, missionDone, rivalPos, standings, loadMission, get cam() { return cam; }, set cam(v) { cam = v; }, boomAt(p) { explode(p, ["#ffb86b", "#fff2a8", "#ff6b81"], 26, 70); }, fireAt() { keys[" "] = true; }, goBoss() { while (goals[gi] && goals[gi].type !== "boss") gi++; pl.p = V.add(goals[gi].pos, [0, 30, 330]); pl.yaw = 0; pl.pitch = 0; beginGoal(); boss.p = V.add(pl.p, [10, 14, -170]); } }),   // 시험용
                 stop() {
                     netLeave(); cancelAnimationFrame(raf); raf = 0; api.musicStop();
                     c.removeEventListener("mousemove", onMove); c.removeEventListener("mousedown", onDown); window.removeEventListener("mouseup", onUp); c.removeEventListener("contextmenu", onCtx);
