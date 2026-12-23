@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": true,
+        "m": {
+          ".write": "newData.exists() && (!data.exists() || data.child('at').val() < now - 3600000 || newData.child('at').val() === data.child('at').val())",
+          ".validate": "newData.hasChildren(['c', 'at', 'go', 'rn'])"
+        },
+        "p": {
+          "$slot": {
+            ".write": "($slot === '0' || $slot === '1' || $slot === '2' || $slot === '3') && (!data.exists() || !newData.exists() || newData.child('u').val() === data.child('u').val() || data.child('b').val() < now - 30000)",
+            ".validate": "newData.hasChildren(['u', 'n', 'b']) && newData.child('n').val().length <= 12"
+          }
+        }
+      }
+    }
+  }
+}
