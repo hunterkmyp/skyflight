@@ -17,8 +17,8 @@
       .wp button { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: 7px; padding: 11px 18px; font-size: 15px; font-weight: bold; } .wp button:first-of-type { background: #ffc938; color: #0b1626; }
       .wp button:disabled { opacity: .35; }
       .wp input { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; padding: 8px; font-size: 16px; text-align: center; }
-      #wtTurn { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; background: rgba(8,16,28,.96); color: #fff; font-size: 20px; text-align: center; }
-      @media (orientation: portrait) { body.wt #wtTurn { display: flex; } }`;
+      @media (orientation: portrait) { .wt-b { margin-bottom: -16vmin; } }
+      #wfA2 { position: fixed; z-index: 85; left: 8px; right: 8px; top: 8px; padding: 10px 12px; border-radius: 8px; background: rgba(11,22,38,.92); color: #fff; font: 13px sans-serif; text-align: center; }`;
     document.head.appendChild(css);
     const inst = () => window.GameHub && GameHub._state().inst;
     const dbg = () => { const i = inst(); return i && i._dbg ? i._dbg() : null; };
@@ -30,7 +30,6 @@
     async function goFull() {
         const req = root.requestFullscreen || root.webkitRequestFullscreen;
         try { if (req) await req.call(root, { navigationUI: "hide" }); } catch (e) {}
-        try { await screen.orientation.lock("landscape"); } catch (e) {}
         focus();
     }
     function exitFull() { const ex = document.exitFullscreen || document.webkitExitFullscreen; try { if (ex) ex.call(document); } catch (e) {} }
@@ -38,7 +37,7 @@
     addEventListener("DOMContentLoaded", () => {
         const canFull = !!(root.requestFullscreen || root.webkitRequestFullscreen);
         window.SKY_WEB = {   // 게임 안 메뉴가 쓰는 전체화면 · 초대 링크
-            can: canFull, isFull, full() { if (isFull()) exitFull(); else goFull(); },
+            can: canFull && !touch, isFull,   // 휴대폰은 늘 전체화면이라 단추가 필요 없다 full() { if (isFull()) exitFull(); else goFull(); },
             async share(code) {
                 const url = location.origin + location.pathname + "?room=" + code;
                 try { if (touch && navigator.share) { await navigator.share({ title: "스카이 벨로시티 대전", url }); return ""; } await navigator.clipboard.writeText(url); return "주소를 복사했습니다"; }
@@ -63,20 +62,20 @@
             const c = document.querySelector(".gm-canvas"); if (c) document.body.style.setProperty("--asp", (c.width / c.height).toFixed(4));
             const a = document.activeElement; if (!a || !a.matches("input")) focus();
         };
-        // 게임은 시작할 때의 화면 비율로 너비를 정한다 → 처음 화면일 때만 새 비율로 다시 연다 (진행 중인 판 · 대전방은 건드리지 않음)
+        // 화면 비율이 바뀌면(폰 돌리기 · 전체화면) 게임 화면을 다시 잡는다. 판은 이어진다
         let tm = 0;
         const refit = () => { clearTimeout(tm); tm = setTimeout(() => {
-            const d = dbg(), c = document.querySelector(".gm-canvas"), body = document.getElementById("gmBody"); if (!d || !c || !body || !d.menu || d.lob || body.clientHeight <= 200) return;
-            const want = Math.max(384, Math.min(560, Math.round(307 * body.clientWidth / body.clientHeight / 2) * 2));
-            if (Math.abs(want - d.VW) > 8) { GameHub.show("skyflight"); sync(); }
-        }, 350); };
+            const i = inst(), body = document.getElementById("gmBody"); if (!i || !i.relayout || !body || body.clientHeight <= 200) return;
+            i.relayout(); sync();
+        }, 250); };
         addEventListener("resize", refit); document.addEventListener("fullscreenchange", refit);
         document.addEventListener("fullscreenchange", sync); document.addEventListener("webkitfullscreenchange", sync); sync(); setTimeout(sync, 500); refit();
         if (!touch) return;
 
         // ---------------- 터치 버튼
         document.body.classList.add("wt");
-        const turn = document.createElement("div"); turn.id = "wtTurn"; turn.innerHTML = "📱↻<br>휴대폰을 가로로 돌려 주세요"; turn.addEventListener("click", goFull); document.body.appendChild(turn);
+        // 아이폰 사파리는 페이지 전체화면을 지원하지 않는다 → 홈 화면에 추가하면 전체화면으로 열린다
+        if (!canFull && /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) { const n = document.createElement("div"); n.id = "wfA2"; n.textContent = "전체화면: 공유 버튼 → ‘홈 화면에 추가’ 후 그 아이콘으로 열어 주세요 (눌러서 닫기)"; n.addEventListener("click", () => n.remove()); document.body.appendChild(n); }
         const sets = {};
         // [글자, 키, 세로위치(css), 가로위치(css), 크기, 가로:세로]
         function add(set, label, key, pos, size) {
@@ -118,8 +117,8 @@
         add("gun", "발사", " ", "right:5vmin;bottom:55vmin", S); add("gun", "미사일", "f", "right:37vmin;bottom:35vmin", s); add("gun", "무기", "z", "right:37vmin;bottom:49vmin", s);
         const act = (set, label, pos, size, fn) => { const b = document.createElement("div"); b.className = "wt-b"; b.textContent = label; b.style.cssText = pos + `;width:${size};height:${size};display:none`; b.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); }); b.addEventListener("click", () => fn(b)); document.body.appendChild(b); (sets[set] || (sets[set] = [])).push(b); b._release = () => {}; };
                 act("fly", "기울임", "left:2vmin;top:22vmin", s, toggleTilt);
-        // 화면을 처음 누르면 전체화면 (휴대폰은 사용자가 눌러야 전체화면이 된다)
-        let asked = false; addEventListener("pointerup", () => { if (!asked && !isFull()) { asked = true; goFull(); } }, true);
+        // 전체화면이 아닐 때 누르면 전체화면 (휴대폰은 사용자가 눌러야 전체화면이 된다)
+        addEventListener("click", () => { if (canFull && !isFull()) goFull(); }, true);   // 빠져나가도 다음에 누르면 다시 전체화면
         let last = "";
         setInterval(() => {
             const d = dbg(); if (!d) return;

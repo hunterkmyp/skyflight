@@ -5,7 +5,7 @@
 //   ← → 돌기 · ↓ 기수 올리기 · ↑ 기수 내리기 · Shift 애프터버너 · Space 쏘기 · 1~5 / X 무기 · C 시점(뒤에서/조종석/위에서 2D) · P 멈춤
 "use strict";
 (function () {
-    let VW = 384; const VH = 307; let TREE_K = 1;   // VW 는 창 비율에 맞춰 start 에서 정한다 (384~560) · TREE_K 나무 양   // 논리 화면 (5:4 · 실제 1280×1024)
+    let VW = 384, VH = 307, SC = 1024 / 307, PT = false, PB = 0; let TREE_K = 1;   // PT 세로 화면 · PB 아래 터치 버튼 자리   // VW 는 창 비율에 맞춰 start 에서 정한다 (384~560) · TREE_K 나무 양   // 논리 화면 (5:4 · 실제 1280×1024)
     const N = 320, CELL = 58, HALF = (N * CELL) / 2, LIMIT = HALF - 250, S = 2.4;   // 세계 18560×18560 · S: 가운데 지형 배치 배율
     const V = {
         add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
@@ -664,7 +664,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
 
     // 고화질 조종석: 화면 자리(가운데 0, 위 0 ~ 아래 307)와 깊이로 모양을 놓는다 — 그래서 계기 화면 글자가 늘 제자리에 맞는다
     function cockpitHQ(gl, hw) {
-        const m = new SM(), K = 2 * Math.tan(0.55) / VH, SC = 10, A = (x, y, d) => [x * K * d * SC, (VH / 2 - y) * K * d * SC, -d * SC];
+        const m = new SM(), K = 2 * Math.tan(0.55) / 307, SC = 10, A = (x, y, d) => [x * K * d * SC, (307 / 2 - y) * K * d * SC, -d * SC];
         const BODY = hex("#4a4e58"), DARK = hex("#24262d"), HOOD = hex("#2b2c33"), EDGE = hex("#6d7280"), RUB = hex("#15161a"), YEL = hex("#d8b23a"), RED = hex("#c23a34"), BLK = hex("#0b0c10"), LED = hex("#7fe3f0");
         const shade = (c, k) => V.mul(c, k), Q = (a, b, c, d, col, f = 0) => m.quad(a, b, c, d, col, f);
         const box = (x0, y0, x1, y1, d, h, col, f = 0, side = shade(col, 0.6)) => {   // 판에서 h 만큼 튀어나온 상자
@@ -1133,10 +1133,17 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
         credits: "그림 · 소리 · 지형 · 기체 모두 코드로 만들었습니다 (외부 그림 · 소리 · 라이브러리 없음). 고전 게임의 미션 비행 방식과 링 경주 방식을 참고해 새로 만들었습니다. 제작: hunterkmyp · Claude",
         icon,
         start(api) {
-            const asp = api.el && api.el.clientHeight > 200 ? api.el.clientWidth / api.el.clientHeight : 1.25;
-            VW = Math.max(384, Math.min(560, Math.round(VH * asp / 2) * 2));   // 넓은 모니터에서는 좌우를 비우지 않고 더 넓게 본다
-            const OX = (VW - 384) / 2, CW = Math.round(VW * 1024 / VH);
-            const { c, ctx } = api.canvas(CW, 1024), P = api.PAL; ctx.setTransform(1024 / VH, 0, 0, 1024 / VH, 0, 0); ctx.imageSmoothingEnabled = false;   // 글씨는 3배 캔버스에 선명하게 · 3D 는 그대로 픽셀
+            const layout = () => {   // 창 비율에 맞춰 논리 화면을 정한다 (세로 화면은 너비 384 에 높이를 늘린다)
+                const asp = api.el && api.el.clientHeight > 200 ? api.el.clientWidth / api.el.clientHeight : 1.25;
+                PT = asp < 0.8;
+                if (PT) { VW = 384; VH = Math.min(832, Math.round(VW / asp / 2) * 2); SC = 2.4; }
+                else { VH = 307; VW = Math.max(384, Math.min(560, Math.round(VH * asp / 2) * 2)); SC = 1024 / VH; }   // 넓은 모니터에서는 좌우를 비우지 않고 더 넓게 본다
+                PB = PT && window.SKY_TOUCH ? 216 : 0;
+            };
+            layout();
+            let OX = (VW - 384) / 2;
+            const vf = (fy) => (PT ? 2 * Math.atan(Math.tan(fy / 2) * Math.min(1.7, Math.sqrt(VH / VW) * 1.15)) : fy);   // 세로 화면은 위아래 시야를 넓혀 좌우가 덜 잘리게
+            const { c, ctx } = api.canvas(Math.round(VW * SC), Math.round(VH * SC)), P = api.PAL; ctx.setTransform(SC, 0, 0, SC, 0, 0); ctx.imageSmoothingEnabled = false;   // 글씨는 3배 캔버스에 선명하게 · 3D 는 그대로 픽셀
             const gc = document.createElement("canvas"); gc.width = Math.round(VW * Math.sqrt(3)); gc.height = Math.round(VH * Math.sqrt(3));   // 3D 해상도: 화소 3배
             const gl = gc.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" }) || gc.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: false });
             const FONT = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
@@ -1153,10 +1160,15 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             M.planeP = M.plane; if (HR) M.planeH = planeHQ(gl); const rivalMesh = (i) => (HQ ? M["rv" + i] || (M["rv" + i] = planeHQ(gl, RIVALS[i].mesh)) : M.planeP); M.drone.gloss = 0.5; M.boss.gloss = 0.5; M.turret.gloss = 0.3; M.barrel.gloss = 0.4;
             function setGfx(on) {   // 고화질 / 픽셀 화면 바꾸기 (세계는 부른 쪽에서 다시 만든다)
                 HQ = !!(on && HR); M.plane = HQ ? M.planeH : M.planeP; cur = G; ctx.imageSmoothingEnabled = HQ;
-                const k = HQ ? 1024 / VH * rs : Math.sqrt(3); gc.width = Math.round(VW * k); gc.height = Math.round(VH * k); if (HQ) HR.size(gc.width, gc.height);
+                const k = HQ ? SC * rs : Math.sqrt(3); gc.width = Math.round(VW * k); gc.height = Math.round(VH * k); if (HQ) HR.size(gc.width, gc.height);
             }
             const skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-            const trailBuf = gl.createBuffer(), PROJ = persp(1.1, VW / VH, 1, 5200);
+            const trailBuf = gl.createBuffer(), fixProj = () => persp(vf(1.1), VW / VH, 1, 5200);
+            let PROJ = fixProj();
+            function relayout() {   // 비행 중에 폰을 돌려도 판은 그대로 두고 화면만 다시 잡는다
+                const oW = VW, oH = VH; layout(); if (oW === VW && oH === VH) return;
+                OX = (VW - 384) / 2; c.width = Math.round(VW * SC); c.height = Math.round(VH * SC); ctx.setTransform(SC, 0, 0, SC, 0, 0); PROJ = fixProj(); if (HR && oW !== VW) HR.cock = null; setGfx(HQ); camPos = null;
+            }
             const UNLOCK_KEY = "game.skyflight.unlock";
             let unlock = 0, legacy = 0; try { unlock = Math.min(MISSIONS.length - 1, Number(localStorage.getItem(UNLOCK_KEY)) || 0); } catch { /* 무시 */ }
             try {   // 행성 3곳이던 때 화산(예전 7~9번)을 열어 둔 저장: 지금 화산(28~30번)도 그만큼 열어 준다
@@ -1872,6 +1884,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
 
             function render(F) {
+                if (PT && cam === 1) { cam = 2; camPos = null; }   // 세로 화면에는 조종석 시점이 없다
                 let eye, look, up;
                 const inT = mode === "tunnel";
                 if (inT) {
@@ -1890,10 +1903,10 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (hurtT > 0) eye = V.add(eye, [(Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0]);
                 if (keys.Shift && boost > 0.02 && (mode === "air" || mode === "tunnel") && cam !== 2) { const k = 0.35 * rush * rush; eye = V.add(eye, [(Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k]); }
                 const fov = cam === 2 && !inT ? 0.8 : 1.1 + Math.min(1.2, rush) * (inT ? 0.14 : 0.3);
-                const VIEW = lookAt(eye, look, up), VP = mmul(fov === 1.1 ? PROJ : persp(fov, VW / VH, 1, 5200), VIEW);
+                const VIEW = lookAt(eye, look, up), VP = mmul(fov === 1.1 ? PROJ : persp(vf(fov), VW / VH, 1, 5200), VIEW);
                 const fog = inT ? V.mul(hex(TH.tube[0]), 0.5) : TH.fog;
                 if (HQ) {
-                    const SN = V.norm(TH.sun), VP2 = HR.frame({ eye, look, up, fov, asp: VW / VH, inT, SUN: SN, W, t, cam2: cam === 2, rush: cam === 2 || mode === "over" ? 0 : rush, hurt: Math.min(1, Math.max(0, hurtT * 2.5)), tunC: V.mul(lin(hex(TH.tube[0])), 0.6), shadows: true, cock: cam === 1 && mode !== "over" ? HR.cock || (HR.cock = cockpitHQ(gl, VW / 2)) : null, ck: ckMove(), pts: sprites(F, inT),
+                    const SN = V.norm(TH.sun), VP2 = HR.frame({ eye, look, up, fov: vf(fov), asp: VW / VH, inT, SUN: SN, W, t, cam2: cam === 2, rush: cam === 2 || mode === "over" ? 0 : rush, hurt: Math.min(1, Math.max(0, hurtT * 2.5)), tunC: V.mul(lin(hex(TH.tube[0])), 0.6), shadows: true, cock: cam === 1 && mode !== "over" ? HR.cock || (HR.cock = cockpitHQ(gl, VW / 2)) : null, ck: ckMove(), pts: sprites(F, inT),
                         objs: (pr, sh) => { cur = pr; shPass = sh; drawObjs(F, inT); shPass = false; } });
                     cur = G; ctx.imageSmoothingEnabled = true; ctx.drawImage(gc, 0, 0, VW, VH); return VP2;
                 }
@@ -2057,7 +2070,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             let lookBack = false, topYaw = null, camT = 0, hitDir = null;
             function plate(x, y, w, h) { ctx.fillStyle = "rgba(8,12,22,.62)"; ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h - 5); ctx.lineTo(x + w - 5, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "rgba(127,227,240,.4)"; ctx.lineWidth = 0.7; ctx.stroke(); }
             function roundMap() {
-                const R = 33, cx = VW - R - 9, cy = VH - R - 9; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fillStyle = "#07131a"; ctx.fill(); ctx.clip(); const RG = mapBody(cx - R, cy - R, R * 2, R * 2, cx, cy, R, true); ctx.restore();
+                const R = 33, cx = VW - R - 9, cy = VH - R - 9 - PB; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fillStyle = "#07131a"; ctx.fill(); ctx.clip(); const RG = mapBody(cx - R, cy - R, R * 2, R * 2, cx, cy, R, true); ctx.restore();
                 ctx.strokeStyle = "rgba(127,227,240,.75)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke(); const a = -pl.yaw - Math.PI / 2, nx = cx + Math.cos(a) * R, ny = cy + Math.sin(a) * R; ctx.fillStyle = "#07131a"; ctx.beginPath(); ctx.arc(nx, ny, 4.6, 0, 6.283); ctx.fill(); T2("북", nx, ny - 3.6, "#ff9a8a", 6.4, "center", true); T2(`${(RG / 1000).toFixed(1)}km`, cx, cy + R - 9, "#dbe8f0", 5.6, "center");
             }
             // 조준: 겨누는 적까지의 거리에 맞춰 십자를 놓고, 적이 갈 자리를 동그라미로 알려 준다
@@ -2168,12 +2181,12 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             }
             function weaponBar() {   // 아래 가운데: 무기 칸 (좁은 화면에서는 고른 무기만)
                 if (game === "race" || (cam === 1 && HQ) || mode === "done" || mode === "over") return;
-                const all = VW >= 500 && cam !== 1, N2 = ["레이저", "블래스터", "로켓", "유도탄", "섬멸탄"], L = all ? [0, 1, 2, 3, 4] : [wi], w = 41, tot = L.length * (w + 2) + 40, y = cam === 1 ? 118 : VH - 35; let x = VW / 2 - tot / 2 + (all ? 6 : 0);
+                const all = VW >= 500 && cam !== 1, N2 = ["레이저", "블래스터", "로켓", "유도탄", "섬멸탄"], L = all ? [0, 1, 2, 3, 4] : [wi], w = 41, tot = L.length * (w + 2) + 40, y = cam === 1 ? 118 : VH - 35 - PB; let x = VW / 2 - tot / 2 + (all ? 6 : 0);
                 for (const i of L) { const on = i === wi, no = ammo[i] <= 0; ctx.globalAlpha = no ? 0.45 : 1; if (on) { ctx.fillStyle = "#ffc938"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, 27, 4) : ctx.rect(x, y, w, 27); ctx.fill(); } else pill(x, y, w, 27); const c1 = on ? "#0b1626" : "#fff"; T2(N2[i], x + w / 2, y + 3.5, c1, 7.6, "center", true); T2(window.SKY_TOUCH ? "" : String(i + 1), x + 4, y + 15.5, on ? "#4a3a08" : "#b9c6d6", 7); T2(ammo[i] === Infinity ? "∞" : String(ammo[i]), x + w - 5, y + 14, c1, 9, "right", true); ctx.globalAlpha = 1; x += w + 2; }
                 pill(x, y, 38, 27); T2("미사일", x + 19, y + 3.5, "#fff", 7.6, "center", true); rails.forEach((v, i) => meterBar(x + 5 + i * 7.4, y + 16, 5.4, 6, 1 - v / 3.5, v === 0 ? "#ffc938" : "#8a7a50"));
             }
             function flightPanel() {   // 왼쪽 아래: 속도 · 고도 · 연료 · 실드
-                const rc1 = game === "race", h = rc1 ? 47 : 59, w = 104, x = 8, y = VH - h - 8, air = mode === "air", burn = keys.Shift && boost > 0.02, alt = air ? Math.round(pl.p[1] - ground(pl.p[0], pl.p[2])) : 0; if (mode === "done" || mode === "over") return; pill(x, y, w, h);
+                const rc1 = game === "race", h = rc1 ? 47 : 59, w = 104, x = 8, y = VH - h - 8 - PB, air = mode === "air", burn = keys.Shift && boost > 0.02, alt = air ? Math.round(pl.p[1] - ground(pl.p[0], pl.p[2])) : 0; if (mode === "done" || mode === "over") return; pill(x, y, w, h);
                 T2("속도", x + 7, y + 4, "#b9c6d6", 6.6); T2(String(Math.round(pl.speed)), x + 7, y + 11, burn ? "#ffc938" : "#fff", 17, "left", true); T2("고도", x + 62, y + 4, "#b9c6d6", 6.6); T2(air ? String(alt) : "–", x + 62, y + 14, air && cam !== 2 && lowAlt(alt) ? "#ff8080" : "#fff", 13, "left", true);
                 T2("연료", x + 7, y + 34, "#b9c6d6", 6.6); meterBar(x + 26, y + 36, 71, 4.5, boost, boost < 0.2 ? "#ff8080" : "#ffc938"); if (!rc1) { T2("실드", x + 7, y + 46, "#b9c6d6", 6.6); meterBar(x + 26, y + 48, 71, 4.5, shield / 100, shield < 30 ? (Math.floor(t * 5) % 2 ? "#ff5a5a" : "#7a2430") : "#62e39a"); }
             }
@@ -2257,9 +2270,13 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
 .sv .tr{position:absolute;right:.8em;top:.8em;display:flex;gap:.5em;pointer-events:auto}.sv .tr .bt{background:rgba(11,22,38,.66);padding:.35em .8em;min-height:2.2em}.sv-t .tr .bt{min-height:3.2em;min-width:4em;text-align:center}
 .sv .hn{position:absolute;left:50%;bottom:13.5%;transform:translateX(-50%);display:flex;gap:.5em 1.3em;flex-wrap:wrap;justify-content:center;background:rgba(11,22,38,.72);border-radius:.6em;padding:.6em 1.1em;width:max-content;max-width:70%}.sv .hn span{white-space:nowrap}.sv.nr .hn{bottom:24%!important}
 .sv .sp{position:absolute;left:50%;bottom:1.4em;transform:translateX(-50%);display:flex;gap:.6em;align-items:center;pointer-events:auto;background:rgba(11,22,38,.8);border-radius:.6em;padding:.6em .9em}
+.sv.pt .pg{padding:1em;gap:.8em;overflow-y:auto}.sv.pt .hd p{display:none}.sv.pt .mid{justify-content:safe center}
+.sv.pt .home{justify-content:flex-end;padding-bottom:2em;background:linear-gradient(0deg,rgba(8,16,28,.94),rgba(8,16,28,.82) 24em,rgba(8,16,28,0) 40em)}.sv.pt .home .col{width:100%}
+.sv.pt .pls{grid-template-columns:repeat(5,1fr)}.sv.pt .cds{flex:none}.sv.pt .c3{grid-template-columns:1fr}.sv.pt .c5{grid-template-columns:repeat(2,1fr)}.sv.pt .cd{flex:none}.sv.pt .cd svg{flex:none;height:7em}.sv.pt .cd .sk{height:6em}
+.sv.pt .bx,.sv.pt .bx.w{width:100%;flex:none;max-height:none}.sv.pt .rs{flex-direction:column;gap:.8em}.sv.pt .rs>*{flex:none}.sv.pt .ks{grid-template-columns:1fr}.sv.pt .tr{top:11em}.sv.pt .sp{flex-wrap:wrap;justify-content:center;width:92%}
 @media (max-height:480px){.sv .pg{padding:.9em 1.6em;gap:.6em}.sv .home h1{font-size:2.3em}.sv .home h1 br{display:none}.sv .home .bt{min-height:2.5em;padding:.38em .9em}.sv .home .col{gap:.4em}.sv .pl svg{height:1.9em}.sv .bx{padding:.8em 1.1em;gap:.4em}.sv .cd{padding:.55em .7em;gap:.15em}.sv .bt{min-height:2.5em}.sv .cod{font-size:2.2em}}`;
                 root.appendChild(css); const box = document.createElement("div"); root.appendChild(box); host.appendChild(root);
-                const size = () => { const h = host.clientHeight || 600, w = host.clientWidth || 900; root.style.fontSize = Math.max(12, Math.min(24, h / 43, w / 66)) + "px"; root.classList.toggle("nr", w / h < 1.62); }; size(); const ro = new ResizeObserver(size); ro.observe(host);
+                const size = () => { const h = host.clientHeight || 600, w = host.clientWidth || 900; root.style.fontSize = Math.max(12, Math.min(24, h / 43, w / 66)) + "px"; root.classList.toggle("nr", w / h < 1.62); root.classList.toggle("pt", w / h < 0.8); }; size(); const ro = new ResizeObserver(size); ro.observe(host);
                 let page = PAGE.at > Date.now() - 2500 ? PAGE.n : "home", sub = "", netMenu = false, sig = "", cur = "", sel = 0, moved = false, acts = [], onSel = null, planet = MISSIONS[Math.min(unlock, MISSIONS.length - 1)].p, hint = 14, cps = {}, codeMsg = "";
                 const B = (html, fn, cls = "", dis = false) => { acts.push(fn); return `<button type="button" tabindex="-1" data-a="${acts.length - 1}" class="bt ${cls}"${dis ? " disabled" : ""}>${html}</button>`; };
                 const nav = (p) => { page = p; sub = ""; sig = ""; sel = 0; PAGE.n = p; }, back = () => { if (sub) { sub = ""; sig = ""; sel = 0; } else nav("home"); }, open = (s) => { sub = s; sig = ""; sel = 0; };
@@ -2397,6 +2414,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
             const pick = (i) => { if (i === 0 || ammo[i] > 0) { wi = i; SND.fx("nav", { v: 0.3 }); } else { msg = `${WEAPONS[i].name} 탄약 없음`; msgT = 0.8; SND.fx("no", { v: 0.35, j: 0 }); } };
             const inst = {
+                relayout,
                 join(code) { if (!NET || !/^[0-9]{4}$/.test(code)) return; netLeave(); if (!menu) loadRace(rc); menu = true; menuSel = 2; keys = {}; lob = { scr: "home", code: "", err: "", busy: false }; netEnter(NET.join(code, ship)); },
                 open: (i) => (i >= MISSIONS.length ? courseOpen(i - MISSIONS.length) : canPlay(i)),
                 buttons: [{ label: "메뉴", key: "p", title: "P · 멈춤 메뉴" }],
