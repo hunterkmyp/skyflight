@@ -1,7 +1,7 @@
 // 실시간 대전 통신 (인터넷 판에만 있음) — Firebase Realtime Database 를 REST + EventSource(실시간 수신)로 쓴다
 (function () {
     const DB = window.SKY_DB || "https://skyflight-a84da-default-rtdb.asia-southeast1.firebasedatabase.app";
-    const SV = { ".sv": "timestamp" }, ALIVE = 12000, DELAY = 5000, MAX = 6;   // MAX: 한 방 인원 (database.rules.json 의 자리 번호와 같아야 한다)
+    const SV = { ".sv": "timestamp" }, ALIVE = 12000, DELAY = 5000;
     const uid = Math.random().toString(36).slice(2, 10);
     const nick = () => { const e = document.getElementById("nick"); const n = String((e && e.value) || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 12); return n || "조종사" + uid.slice(0, 3); };
     let offset = 0, bestRtt = 1e9;
@@ -23,13 +23,13 @@
         const k = keys[keys.length - 1]; if (data === null) delete o[k]; else o[k] = data; return tree;
     }
 
-    async function enter(code, ship) {   // 빈 자리(0~5) 잡기 — 남이 쓰는 자리는 규칙이 막아 준다
-        for (let slot = 0; slot < MAX; slot++) {
+    async function enter(code, ship) {   // 빈 자리(0~3) 잡기 — 남이 쓰는 자리는 규칙이 막아 준다
+        for (let slot = 0; slot < 4; slot++) {
             const sent = Date.now();
             try { const j = await req("PUT", `${code}/p/${slot}`, { u: uid, n: nick(), s: ship, b: SV }); clock(sent, j && j.b); return slot; }
             catch (e) { if (!denied(e)) throw why(e); }
         }
-        throw new Error(`방이 가득 찼습니다 (최대 ${MAX}명)`);
+        throw new Error("방이 가득 찼습니다 (최대 4명)");
     }
 
     function open(code, slot, first) {
@@ -41,7 +41,7 @@
             now,
             view() {
                 const m = tree.m || {}, P = tree.p || {}, players = [], T = now();
-                for (let i = 0; i < MAX; i++) { const q = P[i]; if (q && q.u && (i === slot || T - (q.b || 0) < ALIVE)) players.push({ slot: i, name: String(q.n || "?").slice(0, 12), ship: q.s | 0, me: i === slot, r: Array.isArray(q.r) ? q.r : null, f: q.f || null, w: q.w | 0 }); }
+                for (let i = 0; i < 4; i++) { const q = P[i]; if (q && q.u && (i === slot || T - (q.b || 0) < ALIVE)) players.push({ slot: i, name: String(q.n || "?").slice(0, 12), ship: q.s | 0, me: i === slot, r: Array.isArray(q.r) ? q.r : null, f: q.f || null, w: q.w | 0 }); }
                 return { course: m.c | 0, rn: m.rn | 0, start: typeof m.go === "number" && m.go > 0 ? m.go + DELAY : 0, players, host: players.length ? players[0].slot === slot : false };
             },
             setCourse(c) { if (tree.m) tree.m.c = c; req("PATCH", `${code}/m`, { c }, true).catch(() => {}); },

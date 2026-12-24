@@ -9,7 +9,7 @@
         },
         "p": {
           "$slot": {
-            ".write": "($slot === '0' || $slot === '1' || $slot === '2' || $slot === '3' || $slot === '4' || $slot === '5') && (!data.exists() || !newData.exists() || newData.child('u').val() === data.child('u').val() || data.child('b').val() < now - 30000)",
+            ".write": "($slot === '0' || $slot === '1' || $slot === '2' || $slot === '3') && (!data.exists() || !newData.exists() || newData.child('u').val() === data.child('u').val() || data.child('b').val() < now - 30000)",
             ".validate": "newData.hasChildren(['u', 'n', 'b']) && newData.child('n').val().length <= 12"
           }
         }

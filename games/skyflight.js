@@ -1435,7 +1435,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const my = netSide(room.slot); pl.p = V.add(pl.p, V.mul(rt, my)); race.prevP = pl.p.slice(); camPos = null;
                 msg = `대전 · ${v.players.length}명 — 곧 출발`; msgT = 3;
             }
-            const netSide = (slot) => (slot - 2.5) * 11;   // 출발 자리: 옆으로 나란히
+            const netSide = (slot) => (slot - 1.5) * 16;   // 출발 자리: 옆으로 나란히
             function netPlace(r0, slot) { const rt = [-race.dS[2], 0, race.dS[0]], k = netSide(slot); r0.p = [pl.p[0] + rt[0] * k, pl.p[1], pl.p[2] + rt[2] * k]; r0.f = race.dS.slice(); r0.d = -120; }
             function netRemote(r0, dt) {   // 상대 기체: 받은 위치를 0.15초 늦게 이어서 그린다
                 const B = r0.buf; if (!B.length) return;
@@ -2301,7 +2301,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                         const i = Math.min(unlock, MISSIONS.length - 1), md = COURSES.filter((_, k) => medalOf(k, bestOf(k)) > 0).length;
                         return `<div class="pg home"><h1>스카이<br> 벨로시티</h1><div class="col">${B(`${unlock ? "미션 이어하기" : "첫 미션 시작"}<small>${sname(MISSIONS[i].p)} 행성 · ${mname(i)}</small>`, () => startMission(i), "go")}`
                             + `<div class="rw">${B(`미션 고르기<small>${Math.min(unlock + 1, 30)} / 30 열림</small>`, () => { planet = MISSIONS[i].p; nav("mission"); })}${B(`경주<small>메달 ${md} / ${COURSES.length}</small>`, () => nav("race"))}</div>`
-                            + (NET ? B("친구와 대전<small>방 번호로 모여 6명까지 함께 경주</small>", () => { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; }) : "")
+                            + (NET ? B("친구와 대전<small>방 번호로 모여 4명까지 함께 경주</small>", () => { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; }) : "")
                             + `<div class="rw sm">${B("기체", () => nav("ship"))}${B("설정", () => nav("set"))}${B("조작법", () => nav("help"))}${WEB() && WEB().can ? B(WEB().isFull() ? "창으로" : "전체화면", () => WEB().full()) : ""}</div></div></div>`;
                     },
                     mission() {
@@ -2353,7 +2353,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     l_code: () => `<div class="pg mid"><div class="bx"><div class="hd">${B("← 뒤로", () => netKey("b"))}<h2>방 번호</h2></div><div class="cod">${(lob.code + "····").slice(0, 4)}</div><div class="kp">${[1, 2, 3, 4, 5, "지움", 6, 7, 8, 9, 0].map((n) => B(String(n), () => netKey(n === "지움" ? "Backspace" : String(n)))).join("")}</div>${B("들어가기", () => netKey("Enter"), "go", lob.code.length < 4 || lob.busy)}<p class="er">${lob.busy ? "연결 중…" : esc(lob.err)}</p></div></div>`,
                     l_room() {
                         const v = room.view(), ci = v.course % COURSES.length, me = v.players.length;
-                        return `<div class="pg mid"><div class="bx w"><div class="rs"><div><p class="dm">방 번호</p><div class="cod">${room.code}</div>${WEB() && WEB().share ? B(codeMsg || "초대 링크 보내기", async () => { codeMsg = (await WEB().share(room.code)) || ""; setTimeout(() => { codeMsg = ""; }, 1800); }) : ""}<p style="margin-top:.8em" class="dm">참가자</p><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:1em">${[0, 1, 2, 3, 4, 5].map((i) => { const q = v.players[i]; return `<p class="${q ? (q.me ? "me" : "") : "dm"}">${q ? `${esc(q.name)}${q.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""} · ${q.w}승${q.f && q.f.n === v.rn && v.rn ? ` · ${fmtT(q.f.t / 1000)}` : ""}` : "빈자리"}</p>`; }).join("")}</div></div>`
+                        return `<div class="pg mid"><div class="bx w"><div class="rs"><div><p class="dm">방 번호</p><div class="cod">${room.code}</div>${WEB() && WEB().share ? B(codeMsg || "초대 링크 보내기", async () => { codeMsg = (await WEB().share(room.code)) || ""; setTimeout(() => { codeMsg = ""; }, 1800); }) : ""}<p style="margin-top:.8em" class="dm">참가자</p>${[0, 1, 2, 3].map((i) => { const q = v.players[i]; return `<p class="${q ? (q.me ? "me" : "") : "dm"}">${q ? `${esc(q.name)}${q.me ? " (나)" : ""}${i === 0 ? " · 방장" : ""} · ${q.w}승${q.f && q.f.n === v.rn && v.rn ? ` · ${fmtT(q.f.t / 1000)}` : ""}` : "빈자리"}</p>`; }).join("")}</div>`
                             + `<div style="display:flex;flex-direction:column;gap:.5em"><p class="dm">코스</p><b style="font-size:1.3em">${ci + 1}. ${COURSES[ci].name}</b><div style="height:9em;display:flex">${map(ci).replace("<svg ", '<svg style="width:100%;height:100%" ')}</div>${v.host ? `<div class="rw">${B("← 이전", () => netKey("ArrowLeft"))}${B("다음 →", () => netKey("ArrowRight"))}</div>` : ""}</div></div>`
                             + `<p class="${lob.err ? "er" : "dm"}">${esc(lob.err || (v.host ? (me < 2 ? "친구가 들어오면 출발할 수 있습니다." : "모두 모였으면 출발하세요.") : "방장이 출발시키기를 기다리는 중입니다."))}</p><div class="rw">${v.host ? B("출발", () => netKey("Enter"), "go", me < 2) : ""}${B(`기체: ${SHIPS[ship].name.split(" ")[0]}`, () => { ship = (ship + 1) % SHIPS.length; saveOpts(); sig = ""; })}${B("방 나가기", () => netKey("b"))}</div></div></div>`;
                     },
