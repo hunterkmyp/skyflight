@@ -11,7 +11,7 @@
       body.wf .gm-body { overflow: hidden; }
       body.wf .gm-canvas { width: min(100vw, calc(100dvh * var(--asp, 1.6))) !important; height: auto !important; aspect-ratio: var(--asp, 1.6); }
       body.wt { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
-      .wt-b { position: fixed; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(11,22,38,.5); color: #fff; border: 1.5px solid rgba(255,255,255,.45); border-radius: 50%; font: bold 14px sans-serif; touch-action: none; }
+      .wt-b { position: fixed; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(11,22,38,.5); color: #fff; border: 1.5px solid rgba(255,255,255,.45); border-radius: 50%; font: bold 14px sans-serif; white-space: nowrap; touch-action: none; }
       .wt-b.on { background: #ffc938; color: #0b1626; }
       .wp { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(8,16,28,.94); color: #fff; font: 16px sans-serif; }
       .wp button { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: 7px; padding: 11px 18px; font-size: 15px; font-weight: bold; } .wp button:first-of-type { background: #ffc938; color: #0b1626; }
