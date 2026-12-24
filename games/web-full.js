@@ -37,7 +37,7 @@
     addEventListener("DOMContentLoaded", () => {
         const canFull = !!(root.requestFullscreen || root.webkitRequestFullscreen);
         window.SKY_WEB = {   // 게임 안 메뉴가 쓰는 전체화면 · 초대 링크
-            can: canFull && !touch, isFull,   // 휴대폰은 늘 전체화면이라 단추가 필요 없다 full() { if (isFull()) exitFull(); else goFull(); },
+            can: canFull && !touch, isFull, full() { if (isFull()) exitFull(); else goFull(); },   // 휴대폰은 늘 전체화면이라 단추가 필요 없다
             async share(code) {
                 const url = location.origin + location.pathname + "?room=" + code;
                 try { if (touch && navigator.share) { await navigator.share({ title: "스카이 벨로시티 대전", url }); return ""; } await navigator.clipboard.writeText(url); return "주소를 복사했습니다"; }

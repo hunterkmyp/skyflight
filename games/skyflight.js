@@ -1135,8 +1135,8 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
         start(api) {
             const layout = () => {   // 창 비율에 맞춰 논리 화면을 정한다 (세로 화면은 너비 384 에 높이를 늘린다)
                 const asp = api.el && api.el.clientHeight > 200 ? api.el.clientWidth / api.el.clientHeight : 1.25;
-                PT = asp < 0.8;
-                if (PT) { VW = 384; VH = Math.min(832, Math.round(VW / asp / 2) * 2); SC = 2.4; }
+                PT = asp < 1;
+                if (PT) { VW = 384; VH = Math.max(470, Math.min(832, Math.round(VW / asp / 2) * 2)); SC = 2.4; }
                 else { VH = 307; VW = Math.max(384, Math.min(560, Math.round(VH * asp / 2) * 2)); SC = 1024 / VH; }   // 넓은 모니터에서는 좌우를 비우지 않고 더 넓게 본다
                 PB = PT && window.SKY_TOUCH ? 216 : 0;
             };
@@ -2276,7 +2276,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
 .sv.pt .bx,.sv.pt .bx.w{width:100%;flex:none;max-height:none}.sv.pt .rs{flex-direction:column;gap:.8em}.sv.pt .rs>*{flex:none}.sv.pt .ks{grid-template-columns:1fr}.sv.pt .tr{top:11em}.sv.pt .sp{flex-wrap:wrap;justify-content:center;width:92%}
 @media (max-height:480px){.sv .pg{padding:.9em 1.6em;gap:.6em}.sv .home h1{font-size:2.3em}.sv .home h1 br{display:none}.sv .home .bt{min-height:2.5em;padding:.38em .9em}.sv .home .col{gap:.4em}.sv .pl svg{height:1.9em}.sv .bx{padding:.8em 1.1em;gap:.4em}.sv .cd{padding:.55em .7em;gap:.15em}.sv .bt{min-height:2.5em}.sv .cod{font-size:2.2em}}`;
                 root.appendChild(css); const box = document.createElement("div"); root.appendChild(box); host.appendChild(root);
-                const size = () => { const h = host.clientHeight || 600, w = host.clientWidth || 900; root.style.fontSize = Math.max(12, Math.min(24, h / 43, w / 66)) + "px"; root.classList.toggle("nr", w / h < 1.62); root.classList.toggle("pt", w / h < 0.8); }; size(); const ro = new ResizeObserver(size); ro.observe(host);
+                const size = () => { const h = host.clientHeight || 600, w = host.clientWidth || 900; root.style.fontSize = Math.max(12, Math.min(24, h / 43, w / 66)) + "px"; root.classList.toggle("nr", w / h < 1.62); root.classList.toggle("pt", w / h < 1); }; size(); const ro = new ResizeObserver(size); ro.observe(host);
                 let page = PAGE.at > Date.now() - 2500 ? PAGE.n : "home", sub = "", netMenu = false, sig = "", cur = "", sel = 0, moved = false, acts = [], onSel = null, planet = MISSIONS[Math.min(unlock, MISSIONS.length - 1)].p, hint = 14, cps = {}, codeMsg = "";
                 const B = (html, fn, cls = "", dis = false) => { acts.push(fn); return `<button type="button" tabindex="-1" data-a="${acts.length - 1}" class="bt ${cls}"${dis ? " disabled" : ""}>${html}</button>`; };
                 const nav = (p) => { page = p; sub = ""; sig = ""; sel = 0; PAGE.n = p; }, back = () => { if (sub) { sub = ""; sig = ""; sel = 0; } else nav("home"); }, open = (s) => { sub = s; sig = ""; sel = 0; };
