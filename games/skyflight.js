@@ -63,7 +63,7 @@
             turb: () => { const n = SR * 2, d = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i / SR; let s = 0; for (const [h, a] of [[1, 1], [2, 0.6], [3, 0.45], [4, 0.2], [5, 0.22], [7, 0.12], [9, 0.07]]) s += a * (Math.sin(TAU * 96 * h * t + h) + 0.7 * Math.sin(TAU * (96 * h + 0.5 * h) * t)); s += 0.16 * Math.sin(TAU * 1152 * t) + 0.12 * Math.sin(TAU * 1160.5 * t) + 0.05 * Math.sin(TAU * 1728 * t); d[i] = s * 0.2; } return d; },
         };
         const toBuf = (d) => { const b = ac.createBuffer(1, d.length, SR); b.getChannelData(0).set(d); return b; };
-        function impulse(ctx, dur, dec) { const n = Math.round(dur * SR), b = ctx.createBuffer(2, n, SR); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const t = i / SR, k = 0.25 + 0.6 * t / dur; l = l * k + rnd() * (1 - k); d[i] = l * Math.exp(-t / dec) * Math.min(1, t / 0.012); } } return b; }
+        function impulse(ctx, dur, dec) { const sr = ctx.sampleRate, n = Math.round(dur * sr), b = ctx.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const t = i / sr, k = 0.25 + 0.6 * t / dur; l = l * k + rnd() * (1 - k); d[i] = l * Math.exp(-t / dec) * Math.min(1, t / 0.012); } } return b; }
         // ---- 악보: 화음(마디) · 가락(음:박) · 편곡(4마디마다 쓰는 악기)  b 저음 · p 화음 · a 분산화음 · l 가락 · h 가락 화음 · k 드럼 · f 채우기
         const SONG = {
             menu: { bpm: 84, ch: "Dm9 Bbmaj F Cadd Dm9 Bbmaj Gm Aadd", form: ["pa", "pab", "pabl", "pabl"], dr: 0, lead: "A4:2 C5:1 D5:1 | F5:3 E5:1 | C5:2 A4:1 C5:1 | E5:2 D5:1 C5:1 | D5:3 A4:1 | D5:1 F5:1 A5:2 | G5:1.5 F5:.5 D5:2 | E5:3 -:1", soft: 1 },
@@ -171,12 +171,14 @@
         function vols() { if (!ac) return; const n = ac.currentTime; bMus.gain.setTargetAtTime(VOL[vm] * 0.62, n, 0.04); for (const [g, k] of [[bFx, 1], [bEng, 0.62]]) g.gain.setTargetAtTime(VOL[ve] * k, n, 0.04); }
         function start(o) {
             vm = o.vm; ve = o.ve; if (on) return; try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); } catch { return; } on = true; want = ""; cur = null; slept = false; muteG = -1; lastStep = performance.now();
+            try {   // 소리 준비에 실패해도 게임은 켜져야 한다
             const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; }, lim = ac.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.14; lim.connect(G(0.85, ac.destination));
             out = G(0, lim); bMus = G(0, out); duck = G(1, bMus); bFx = G(0, out); bEng = G(0, out); rev = ac.createConvolver(); rev.buffer = impulse(ac, 1.8, 0.42); rev.connect(bFx); vols();
             const my = ac, jobs = [...["nav", "ok", "no", "beep", "go"], ...Object.keys(FX)].filter((x, i, a) => a.indexOf(x) === i).map((k) => () => { if (!buf[k]) buf[k] = toBuf(mk(FX[k][0], FX[k][1])); }); for (const k of Object.keys(LP)) jobs.push(() => { if (!buf[k]) buf[k] = toBuf(LP[k]()); }); jobs.push(engine);
             const run = () => { if (!on || ac !== my) return; const j = jobs.shift(); if (!j) return; j(); setTimeout(run, 0); }; run();   // 조금씩 나눠 만들어 화면이 멈추지 않게
             for (const e of ["pointerdown", "touchend", "keydown", "click"]) window.addEventListener(e, wake, true);
             wd = setInterval(() => { if (performance.now() - lastStep < 500) { idle = 0; return; } if (++idle === 2 && ac.state === "running") { slept = true; ac.suspend(); } }, 400);   // 화면이 멈추면(다른 탭 · 일시정지) 소리도 멈춘다
+            } catch (e) { console.warn("소리 준비 실패", e); stop(); }
         }
         function stop() { if (!on) return; on = false; clearInterval(wd); for (const e of ["pointerdown", "touchend", "keydown", "click"]) window.removeEventListener(e, wake, true); try { ac.close(); } catch { /* 무시 */ } songs.clear(); making = null; cur = null; eng = null; ac = null; }
         return { playing: () => !!cur, start, stop, step, fx, preload: (id) => { if (on) get(id).catch(() => {}); }, set: (a, b) => { vm = a; ve = b; vols(); }, VNAME, _t: { FX, LP, mk, bake, SONG, get ac() { return ac; }, get cur() { return cur && cur.id; }, get eng() { return eng; }, get ready() { return Object.keys(buf).length; } } };
