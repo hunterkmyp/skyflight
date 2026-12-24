@@ -1619,6 +1619,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const L = keys.ArrowLeft || keys.a, R = keys.ArrowRight || keys.d, U = keys.ArrowUp || keys.w, D = keys.ArrowDown || keys.s;
                 const live = mode === "air" || mode === "tunnel", B = keys.Shift && boost > 0.02 && live;
                 boost = B ? Math.max(0, boost - dt * 0.3) : Math.min(1, boost + dt * 0.04);
+                if (mode === "over") doneT += dt;
                 if (mode === "done") { doneT += dt; if (netRace && netRace.spec) specStep(); else { pl.p = V.add(pl.p, [0, dt * 30, 0]); if (netRace && netRace.park) netRace.park = pl.p.slice(); } }
                 if (netRace) { const el = (room.now() - netRace.start) / 1000; netStep(dt); if (!netRace) return frameOf(); if (mode === "air") race.t0 = t - Math.max(0, el); }
                 if (game === "race" && race.cd > 0 && mode === "air") {   // 3 · 2 · 1 · 출발
@@ -2318,6 +2319,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                         return `<div class="pg mid" style="background:rgba(8,16,28,.6)"><div class="bx"><h2>${netRace ? "메뉴" : "잠시 멈춤"}</h2><p class="dm">${game === "race" ? COURSES[rc].name : mname(mi)}${netRace ? " · 대전은 멈추지 않습니다" : ""}</p>${B("계속하기", res, "go")}${netRace ? "" : B("처음부터 다시", () => { res(); if (game === "race") startRace(rc); else startMissionFresh(mi); })}${B("설정", () => open("set"))}${B("조작법", () => open("help"))}${B(netRace ? "방 나가기" : "처음 화면으로", () => { res(); goHome(); })}</div></div>`;
                     },
                     result() {
+                        if (mode === "over") return `<div class="pg mid" style="background:rgba(8,16,28,.75)"><div class="bx"><h2 class="ok">모든 행성 해방!</h2><p>마지막 미션까지 끝냈습니다.</p><div class="tb" style="grid-template-columns:1fr auto"><span class="dm">점수</span><b>${score.toLocaleString()}</b><span class="dm">격추</span><b>${kills}대</b></div>${B("처음 화면으로", () => goHome(), "go")}${B("마지막 미션 다시", () => startMissionFresh(mi))}${B("미션 고르기", () => { planet = MISSIONS[mi].p; goHome("mission"); })}</div></div>`;
                         if (game !== "race") { const nx = mi + 1; return `<div class="pg mid" style="background:rgba(8,16,28,.5)"><div class="bx"><h2 class="ok">미션 완료!</h2><p>${mname(mi)}</p><div class="tb" style="grid-template-columns:1fr auto"><span class="dm">점수</span><b>${score.toLocaleString()}</b><span class="dm">격추</span><b>${kills}대</b><span class="dm">남은 실드</span><b>${Math.max(0, Math.round(shield))}%</b></div>${B(`다음 미션<small>${sname(MISSIONS[nx].p)} 행성 · ${mname(nx)}</small>`, () => { hint = 0; loadMission(nx, false); }, "go")}${B("이 미션 다시", () => startMissionFresh(mi))}${B("미션 고르기", () => { planet = MISSIONS[nx].p; goHome("mission"); })}</div></div>`; }
                         const m = race.medal, mt = medalT(rc), nx = rc + 1 < COURSES.length && courseOpen(rc + 1), left = netRace ? specList().length : 0;
                         return `<div class="pg mid" style="background:rgba(8,16,28,.5)"><div class="bx w"><div class="rs"><div><p class="dm">${COURSES[rc].name}</p><div class="bg">${race.place}위</div><p style="font-size:1.4em;font-weight:800">${fmtT(race.fin)}${race.nb ? ` <span class="ok">새 기록!</span>` : ""}</p><p style="color:${MEDALC[m]};font-weight:800">${m ? `${MEDAL[m]}메달` : "메달 없음"}</p><p class="dm">${m < 3 ? `${MEDAL[m + 1]}메달은 ${fmtT(mt[2 - m])} 안에 들어오면 됩니다` : "가장 높은 메달입니다"}</p><p class="dm">${race.laps.map((x, i) => `${i + 1}바퀴 ${fmtT(x)}`).join("<br>")}</p></div>`
@@ -2342,7 +2344,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 const startMissionFresh = (i) => { hint = 0; loadMission(i, false); paused = false; };
                 function menuOpen() { if (mode === "done" || mode === "over") return; if (netRace) netMenu = true; else paused = true; keys = {}; sig = ""; sel = 0; SND.fx("nav", { v: 0.3 }); }
                 function scr() {
-                    if (menu) return lob ? "l_" + lob.scr : page; if (mode === "over") return ""; if (sub) return sub; if (paused || netMenu) return "pause";
+                    if (menu) return lob ? "l_" + lob.scr : page; if (mode === "over") return doneT > 1 ? "result" : ""; if (sub) return sub; if (paused || netMenu) return "pause";
                     if (mode === "done") return netRace && netRace.spec ? "spec" : doneT > 1 ? "result" : ""; return "fly";
                 }
                 const mark = () => { const L = box.querySelectorAll("[data-a]"); L.forEach((b, i) => b.classList.toggle("on", i === sel && cur !== "fly" && cur !== "spec" && !TOUCH)); if (onSel) onSel(sel); };
