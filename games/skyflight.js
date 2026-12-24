@@ -1170,7 +1170,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 OX = (VW - 384) / 2; c.width = Math.round(VW * SC); c.height = Math.round(VH * SC); ctx.setTransform(SC, 0, 0, SC, 0, 0); PROJ = fixProj(); if (HR && oW !== VW) HR.cock = null; setGfx(HQ); camPos = null;
             }
             const UNLOCK_KEY = "game.skyflight.unlock";
-            let unlock = 0, legacy = 0; try { unlock = Math.min(MISSIONS.length - 1, Number(localStorage.getItem(UNLOCK_KEY)) || 0); } catch { /* 무시 */ }
+            let unlock = 0, legacy = 0; try { unlock = Math.max(0, Math.min(MISSIONS.length - 1, Math.floor(Number(localStorage.getItem(UNLOCK_KEY)) || 0))); } catch { /* 무시 */ }
             try {   // 행성 3곳이던 때 화산(예전 7~9번)을 열어 둔 저장: 지금 화산(28~30번)도 그만큼 열어 준다
                 if (!localStorage.getItem("game.skyflight.v")) { if (unlock >= 6 && unlock <= 8) localStorage.setItem("game.skyflight.legacy", String(unlock)); localStorage.setItem("game.skyflight.v", "2"); }
                 legacy = Number(localStorage.getItem("game.skyflight.legacy")) || 0;
@@ -1203,7 +1203,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             let room = null, lob = null, netRace = null, seenRn = 0;   // 인터넷 판에서만 있는 온라인 순위 (본 프로그램에는 없음)
             let menu = false, menuSel = 0;   // 처음 화면: 모드 고르기 (0 미션 · 1 경주)
             let game = "mission", rc = 0, race = null, rush = 0, raceData = {};
-            try { raceData = JSON.parse(localStorage.getItem(RACE_KEY) || "{}") || {}; } catch { raceData = {}; }
+            try { raceData = JSON.parse(localStorage.getItem(RACE_KEY) || "{}"); } catch { raceData = {}; } if (!raceData || typeof raceData !== "object") raceData = {};
             let pl, tn, enemies, bullets, parts, trail, items, turrets, boss, shield, lives, inv, score, kills, msg, msgT, hurtT, flashT, boost, outT, cam = 0, camPos, spawnT, shotT, wi, ammo, doneT;
 
             const ground = (x, z) => {
@@ -2119,7 +2119,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                     const ax = 162, ay = 178, ar = 18; ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, 6.283); ctx.clip(); ctx.translate(ax, ay); ctx.rotate(-pl.roll); const off = pl.pitch * 30;
                     ctx.fillStyle = "#6fb6e8"; ctx.fillRect(-30, -40 + off, 60, 40); ctx.fillStyle = "#9a6a48"; ctx.fillRect(-30, off, 60, 40); ctx.fillStyle = "#fff"; ctx.fillRect(-30, off, 60, 1); ctx.restore();
                     ctx.strokeStyle = "#5d7480"; ctx.beginPath(); ctx.arc(ax, ay, ar, 0, 6.283); ctx.stroke(); ctx.fillStyle = P.yellow; ctx.fillRect(ax - 9, ay, 6, 1); ctx.fillRect(ax + 3, ay, 6, 1);
-                } else { txt("터널", 162, 168, P.cyan, 11, "center", true); bar(122, 186, 80, 6, tn.s / TN.L, P.cyan); }
+                } else if (mode === "tunnel") { txt("터널", 162, 168, P.cyan, 11, "center", true); bar(122, 186, 80, 6, tn.s / TN.L, P.cyan); }
                 bar(10, 166, 50, 6, shield / 100, shield < 30 ? P.red : P.mint, "실드"); bar(10, 186, 50, 5, boost, P.cyan, "연료");
                 txt(weaponTxt(), 290, 200, WEAPONS[wi].col, 8, "center");
                 ctx.restore();
