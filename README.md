@@ -5,3 +5,4 @@
 - 조작: 위 막대 `도움말`
 - 그림 · 소리: 모두 코드로 만듦 (외부 파일 · 라이브러리 없음)
 - 온라인 순위: 경주 코스마다 상위 10명 (Firebase Cloud Firestore). 화면 오른쪽 아래에 닉네임을 적어 두면 새 최고 기록을 올림
+- 실시간 대전 서버: `games/battle.js` 의 `GAME_SERVER` 에 서버컴 대전 서버 주소(예: `wss://game.example.com`)를 적으면 그 서버를 먼저 씀 (Firebase 사용량 0). 주소가 비었거나 서버가 꺼져 있으면 예전처럼 Realtime Database 를 씀. 클라이언트는 `games/game-net.js`
