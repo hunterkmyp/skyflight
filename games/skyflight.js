@@ -1483,7 +1483,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
             let listAt = 0, listing = false;
             function netList() {   // 대전 첫 화면: 열린 방 목록을 3초마다 새로 읽는다
                 const L = lob; if (!NET.list || listing || L.busy || Date.now() - listAt < 3000) return; listing = true;
-                NET.list().then((a) => { L.rooms = a; }, (e) => { L.rooms = []; L.err = String((e && e.message) || e); }).then(() => { listing = false; listAt = L === lob ? Date.now() : 0; });
+                NET.list().then((a) => { L.rooms = a; if (L.err && L.err === L.listErr) L.err = ""; L.listErr = ""; }, (e) => { L.rooms = []; if (!L.err || L.err === L.listErr) L.err = L.listErr = String((e && e.message) || e); }).then(() => { listing = false; listAt = L === lob ? Date.now() : 0; });
             }
             function netWait() {   // 대기실에서 방장이 출발시키기를 기다린다
                 if (NET && lob && lob.scr === "home") return netList();
