@@ -23,6 +23,33 @@
         const k = keys[keys.length - 1]; if (data === null) delete o[k]; else o[k] = data; return tree;
     }
 
+    // 공개 방: 번호 1000~1019 만 쓴다 — 현재 규칙은 전체 목록을 못 읽고 방 하나씩만 읽을 수 있다
+    const PUB = Array.from({ length: 20 }, (_, i) => String(1000 + i)), seen = {};
+    let scanned = 0, scanning = null;
+    // 살아 있는 방: 지난번 확인 뒤로 b(생존 신호)가 바뀐 자리만 센다 (내 기기 시계가 틀려도 된다)
+    async function look(code) {
+        let d; try { d = await req("GET", code); } catch (e) { throw why(e); }
+        const old = seen[code], cur = {}, T = Date.now(), players = [], P = (d && d.p) || {}, m = (d && d.m) || null;
+        for (let i = 0; i < 4; i++) {
+            const q = P[i]; if (!q || !q.u) continue;
+            const o = old && old[i], at = !old ? 0 : !o || o.u !== q.u || o.b !== q.b ? T : o.at;
+            cur[i] = { u: q.u, b: q.b, at };
+            if (T - at < 7000) players.push(q);
+        }
+        seen[code] = cur;
+        const racing = !!(m && m.go > 0) && players.some((q) => q.r && q.r[9] === m.rn && !(q.f && q.f.n === m.rn) && q.b - q.r[8] < 3000);
+        return { code, m, empty: !Object.keys(cur).length, course: m ? m.c | 0 : 0, names: players.map((q) => String(q.n || "?").slice(0, 12)), count: players.length, racing };
+    }
+    function scan() {
+        if (scanning) return scanning;
+        scanning = Promise.all(PUB.map(look)).then((a) => { scanned = Date.now(); scanning = null; return a; }, (e) => { scanning = null; throw e; });
+        return scanning;
+    }
+    async function list() {
+        if (Date.now() - scanned > 6000) { await scan(); await new Promise((r) => setTimeout(r, 2500)); }
+        return scan();
+    }
+
     async function enter(code, ship) {   // 빈 자리(0~3) 잡기 — 남이 쓰는 자리는 규칙이 막아 준다
         for (let slot = 0; slot < 4; slot++) {
             const sent = Date.now();
@@ -61,12 +88,16 @@
 
     window.SkyBattle = {
         now,
+        async list() { return (await list()).filter((r) => r.m && r.count); },
         async create(course, ship) {
-            for (let k = 0; k < 6; k++) {
-                const code = String(1000 + Math.floor(Math.random() * 9000)), m = { c: course, at: SV, go: 0, rn: 0 };
-                try { await req("PUT", `${code}/m`, m); } catch (e) { if (denied(e) && k < 5) continue; throw why(e); }
-                const slot = await enter(code, ship); return open(code, slot, { m: { c: course, go: 0, rn: 0 } });
+            const all = await list(), free = all.filter((r) => !r.count).sort((x, y) => (y.empty ? 1 : 0) - (x.empty ? 1 : 0));
+            for (const f of free) {
+                const rn = f.m ? f.m.rn | 0 : 0, m = { c: course, at: f.m ? f.m.at : SV, go: 0, rn };   // 있던 방은 at 을 그대로 써야 규칙이 허락한다
+                try { await req("PUT", `${f.code}/m`, m); } catch (e) { if (denied(e)) continue; throw why(e); }
+                let slot; try { slot = await enter(f.code, ship); } catch { continue; }
+                return open(f.code, slot, { m: { c: course, go: 0, rn } });
             }
+            throw new Error("지금은 방이 모두 사용 중입니다 (최대 20개)");
         },
         async join(code, ship) {
             let m; try { m = await req("GET", `${code}/m`); } catch (e) { throw why(e); }

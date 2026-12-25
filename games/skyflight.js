@@ -1480,7 +1480,13 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                 if (race.rivals.some((q) => q.slot !== undefined) || others.length) { if (others.every((q) => q.f.t >= mine)) room.win(); }
             }
             function netBack() { netRace = null; menu = true; menuSel = 2; keys = {}; lob = { scr: "room", code: "", err: "", busy: false }; }
+            let listAt = 0, listing = false;
+            function netList() {   // 대전 첫 화면: 열린 방 목록을 3초마다 새로 읽는다
+                const L = lob; if (!NET.list || listing || L.busy || Date.now() - listAt < 3000) return; listing = true;
+                NET.list().then((a) => { L.rooms = a; }, (e) => { L.rooms = []; L.err = String((e && e.message) || e); }).then(() => { listing = false; listAt = L === lob ? Date.now() : 0; });
+            }
             function netWait() {   // 대기실에서 방장이 출발시키기를 기다린다
+                if (NET && lob && lob.scr === "home") return netList();
                 if (!room || !lob || lob.scr !== "room") return;
                 if (room.lost) { netLeave(); lob = { scr: "home", code: "", err: "방 연결이 끊겼습니다", busy: false }; return; }
                 const v = room.view(); if (v.rn > seenRn && v.start) { if (room.now() < v.start - 500) netBegin(v); else seenRn = v.rn; }
@@ -2301,7 +2307,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                         const i = Math.min(unlock, MISSIONS.length - 1), md = COURSES.filter((_, k) => medalOf(k, bestOf(k)) > 0).length;
                         return `<div class="pg home"><h1>스카이<br> 벨로시티</h1><div class="col">${B(`${unlock ? "미션 이어하기" : "첫 미션 시작"}<small>${sname(MISSIONS[i].p)} 행성 · ${mname(i)}</small>`, () => startMission(i), "go")}`
                             + `<div class="rw">${B(`미션 고르기<small>${Math.min(unlock + 1, 30)} / 30 열림</small>`, () => { planet = MISSIONS[i].p; nav("mission"); })}${B(`경주<small>메달 ${md} / ${COURSES.length}</small>`, () => nav("race"))}</div>`
-                            + (NET ? B("친구와 대전<small>방 번호로 모여 4명까지 함께 경주</small>", () => { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; }) : "")
+                            + (NET ? B("친구와 대전<small>방을 만들거나 골라 4명까지 함께 경주</small>", () => { menuSel = 2; lob = { scr: "home", code: "", err: "", busy: false }; }) : "")
                             + `<div class="rw sm">${B("기체", () => nav("ship"))}${B("설정", () => nav("set"))}${B("조작법", () => nav("help"))}${WEB() && WEB().can ? B(WEB().isFull() ? "창으로" : "전체화면", () => WEB().full()) : ""}</div></div></div>`;
                     },
                     mission() {
@@ -2349,7 +2355,7 @@ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.
                         const h = hint > 0 && !TOUCH && cam !== 1 && !netRace ? `<div class="hn"${game === "race" ? ' style="bottom:3%"' : ""}><span>${K("←", "→")} 돌기</span><span>${K("↓")} 올라가기</span><span>${K("↑")} 내려가기</span><span>${K("Shift")} 가속</span>${game === "race" ? "" : `<span>${K("Space")} 쏘기</span><span>${K("F")} 미사일</span>`}</div>` : "";
                         return h + `<div class="tr">${B(TOUCH ? "시점" : `시점 ${K("C")}`, () => { cam = (cam + 1) % 3; camPos = null; SND.fx("nav", { v: 0.3 }); })}${B(TOUCH ? "메뉴" : `메뉴 ${K("P")}`, menuOpen)}</div>`;
                     },
-                    l_home: () => `<div class="pg mid"><div class="bx w"><div class="hd">${B("← 뒤로", () => netKey("b"))}<h2>친구와 대전</h2></div>${nickRow("상대에게 보이는 이름")}<div class="rw">${B("방 만들기<small>방 번호를 친구에게 알려 주세요</small>", () => netKey("1"), "go")}${B("방 들어가기<small>받은 번호 4자리를 넣습니다</small>", () => netKey("2"))}</div><p class="${lob.err ? "er" : "dm"}">${lob.busy ? "연결 중…" : esc(lob.err || "남는 자리는 컴퓨터가 채워 모두 7대가 달립니다.")}</p></div></div>`,
+                    l_home: () => `<div class="pg mid"><div class="bx w"><div class="hd">${B("← 뒤로", () => netKey("b"))}<h2>친구와 대전</h2></div>${nickRow("상대에게 보이는 이름")}<div class="rw">${B("방 만들기<small>목록에 바로 보입니다</small>", () => netKey("1"), "go")}${B("번호로 들어가기<small>받은 번호 4자리를 넣습니다</small>", () => netKey("2"))}</div><p style="margin-top:.8em" class="dm">${!lob.rooms ? "열린 방 찾는 중…" : lob.rooms.length ? "열린 방 · 누르면 들어갑니다" : "열린 방이 없습니다. 방을 만들어 보세요."}</p><div style="display:flex;flex-direction:column;gap:.4em">${(lob.rooms || []).map((r) => B(`${esc(r.names[0])} 님의 방 · ${r.count}/4<small>${r.count >= 4 ? "가득 참" : `${esc(COURSES[r.course % COURSES.length].name)}${r.racing ? " · 경주 중 (다음 판부터 참가)" : " · 대기 중"}`}</small>`, () => { if (!lob.busy) netEnter(NET.join(r.code, ship)); }, "", r.count >= 4)).join("")}</div><p class="${lob.err ? "er" : "dm"}">${lob.busy ? "연결 중…" : esc(lob.err || "남는 자리는 컴퓨터가 채워 모두 7대가 달립니다.")}</p></div></div>`,
                     l_code: () => `<div class="pg mid"><div class="bx"><div class="hd">${B("← 뒤로", () => netKey("b"))}<h2>방 번호</h2></div><div class="cod">${(lob.code + "····").slice(0, 4)}</div><div class="kp">${[1, 2, 3, 4, 5, "지움", 6, 7, 8, 9, 0].map((n) => B(String(n), () => netKey(n === "지움" ? "Backspace" : String(n)))).join("")}</div>${B("들어가기", () => netKey("Enter"), "go", lob.code.length < 4 || lob.busy)}<p class="er">${lob.busy ? "연결 중…" : esc(lob.err)}</p></div></div>`,
                     l_room() {
                         const v = room.view(), ci = v.course % COURSES.length, me = v.players.length;
